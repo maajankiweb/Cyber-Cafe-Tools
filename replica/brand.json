@@ -1,0 +1,6 @@
+{
+  "name": "Cyber Cafe Tools",
+  "avoid": ["My Cafe Tools", "mycafetools"],
+  "domains": ["mycafetools.com"],
+  "colors": []
+}
