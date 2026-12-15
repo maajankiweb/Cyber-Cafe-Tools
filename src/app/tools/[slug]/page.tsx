@@ -1,11 +1,9 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ShieldCheck, HelpCircle, CheckCircle2, ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingButtons } from "@/components/FloatingButtons";
 import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from "@/data/tools";
-import { ToolIcon } from "@/components/ToolIcon";
+import { ToolPageShell } from "@/components/ToolPageShell";
 import { PassportPhotoWorkspace } from "@/components/workspaces/PassportPhotoWorkspace";
 import { PvcIdCardWorkspace } from "@/components/workspaces/PvcIdCardWorkspace";
 import { ImageToolsWorkspace } from "@/components/workspaces/ImageToolsWorkspace";
@@ -25,6 +23,7 @@ import { QrBarcodeWorkspace, type QrBarcodeMode } from "@/components/workspaces/
 import { DesignStudioWorkspace, type DesignStudioMode } from "@/components/workspaces/DesignStudioWorkspace";
 import { DevWebToolsWorkspace, type DevWebToolMode } from "@/components/workspaces/DevWebToolsWorkspace";
 import { CafeOpsTimeUtilityWorkspace, type CafeOpsTimeUtilityMode } from "@/components/workspaces/CafeOpsTimeUtilityWorkspace";
+import { SmartIdScannerPage } from "@/components/SmartIdScannerPage";
 
 const PDF_EXTENDED_MODES = new Set<string>([
   "pdf-to-jpg", "pdf-to-png", "png-to-pdf", "pdf-page-extractor", "pdf-page-organizer",
@@ -104,32 +103,17 @@ export default async function ToolWorkspacePage({
     .slice(0, 6);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFBFD]">
+    <div className="min-h-screen flex flex-col bg-[var(--color-surface-subtle)]">
       <Navbar />
       <main className="flex-1 max-w-[1250px] w-full mx-auto px-4 sm:px-6 py-8 space-y-10">
-        <div>
-          <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <Link
-                  href="/tools"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#059669] hover:underline"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  All Tools
-                </Link>
-                {category && (
-                  <span className="text-xs text-[#64748B]">• {category.title}</span>
-                )}
-              </div>
-              <h1 className="text-2xl font-extrabold text-[#0F172A]">{tool.title}</h1>
-              <p className="text-xs sm:text-sm text-[#64748B] mt-1">{tool.description}</p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0] text-xs font-semibold self-start">
-              <ShieldCheck className="w-4 h-4" />
-              100% Local Browser Processing
-            </span>
-          </div>
+        {tool.slug === "smart-id-card-scanner" ? (
+          <SmartIdScannerPage />
+        ) : (
+          <ToolPageShell
+            tool={tool}
+            categoryTitle={category?.title}
+            relatedTools={relatedTools}
+          >
 
           {tool.interactiveType === "passport-photo" && (
             <PassportPhotoWorkspace title={tool.title} />
@@ -193,71 +177,7 @@ export default async function ToolWorkspacePage({
           {tool.interactiveType === "generic" && (
             <ImageToolsWorkspace mode="image-compressor" title={tool.title} />
           )}
-        </div>
-
-        {/* Instructions & FAQs */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6 no-print">
-          <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-5 space-y-3">
-            <h2 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#059669]" />
-              How to Use {tool.title}
-            </h2>
-            <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#475569] leading-relaxed">
-              <li>Upload your file or enter your details in the workspace above.</li>
-              <li>Adjust any optional settings, layout, or quality options as needed.</li>
-              <li>Preview the result live in your browser to verify accuracy.</li>
-              <li>Click Download or Print A4 to save your final output immediately.</li>
-            </ol>
-          </div>
-
-          <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-5 space-y-3">
-            <h2 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-              <HelpCircle className="w-4 h-4 text-[#059669]" />
-              Frequently Asked Questions
-            </h2>
-            <div className="space-y-2.5 text-xs text-[#475569]">
-              <div>
-                <strong className="text-[#0F172A]">Is {tool.title} free to use?</strong>
-                <p>Yes, all tools on Cyber Cafe Tools are 100% free with no hidden limits or watermarks.</p>
-              </div>
-              <div>
-                <strong className="text-[#0F172A]">Are my files uploaded to a server?</strong>
-                <p>No. Processing happens locally inside your browser so your customer documents stay private.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Related Tools */}
-        {relatedTools.length > 0 && (
-          <section className="space-y-4 no-print">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold text-[#0F172A]">Related Tools</h2>
-              <Link href="/tools" className="text-xs font-bold text-[#059669] hover:underline inline-flex items-center gap-1">
-                Browse All Tools <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {relatedTools.map((rt) => (
-                <Link
-                  key={rt.slug}
-                  href={`/tools/${rt.slug}`}
-                  className="bg-white border border-[#E2E8F0] hover:border-[#10B981] rounded-[14px] p-4 flex items-center gap-3 transition-all hover:shadow-sm"
-                >
-                  <span
-                    className="w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: rt.iconBg }}
-                  >
-                    <ToolIcon name={rt.iconName} className="w-5 h-5" style={{ color: rt.iconColor }} />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#0F172A] truncate">{rt.title}</div>
-                    <div className="text-[11px] text-[#64748B] line-clamp-1">{rt.description}</div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
+          </ToolPageShell>
         )}
       </main>
       <Footer />
