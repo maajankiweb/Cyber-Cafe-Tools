@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 import { MobileBottomBar } from "@/components/MobileBottomBar";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://cybercafetools.in";
@@ -76,6 +77,7 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col bg-[#FAFBFD] text-[#0F172A] antialiased pb-16 md:pb-0 overflow-x-hidden">
         {children}
         <MobileBottomBar />
+        <Analytics />
       </body>
     </html>
   );
