@@ -339,13 +339,21 @@ export function PaymentQrWorkspace() {
     };
 
     if (isTwoA4) {
-      canvas.width = 1240;
-      canvas.height = 1754;
+      canvas.width = 1754;
+      canvas.height = 1240;
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = "rgb(255, 255, 255)";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await drawOneCard(ctx, 80, 60, 1080, 760);
-      await drawOneCard(ctx, 80, 900, 1080, 760);
+      await drawOneCard(ctx, 60, 60, 760, 1120);
+      ctx.strokeStyle = "rgb(148, 163, 184)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 50);
+      ctx.lineTo(canvas.width / 2, canvas.height - 50);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      await drawOneCard(ctx, 934, 60, 760, 1120);
     } else if (isSticker) {
       canvas.width = 1240;
       canvas.height = 1754;
@@ -401,9 +409,16 @@ export function PaymentQrWorkspace() {
 
   const exportPdf = async (printNow: boolean) => {
     const c = await renderExportCanvas();
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const isFullA4 = previewTab === "two-a4" || template === "two-a4" || template === "sticker";
-    if (isFullA4) {
+    const isTwoA4 = previewTab === "two-a4" || template === "two-a4";
+    const isSticker = template === "sticker";
+    const pdf = new jsPDF({
+      orientation: isTwoA4 ? "landscape" : "portrait",
+      unit: "mm",
+      format: "a4",
+    });
+    if (isTwoA4) {
+      pdf.addImage(c.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 297, 210);
+    } else if (isSticker) {
       pdf.addImage(c.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
     } else {
       pdf.addImage(c.toDataURL("image/jpeg", 0.95), "JPEG", 35, 20, 140, 199);
@@ -979,19 +994,160 @@ export function PaymentQrWorkspace() {
             </button>
           </div>
 
-          {/* Center Standee Card Preview */}
+          {/* Center Preview Area */}
           <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-8 overflow-auto">
-            <div
-              style={{
-                transform: `scale(${zoom / 100})`,
-                transformOrigin: "center",
-                borderColor: activeTheme.primaryRgb,
-                backgroundImage: `linear-gradient(180deg, ${activeTheme.softBgRgb} 0%, rgb(255,255,255) 28%)`,
-              }}
-              className="w-full max-w-[350px] rounded-[22px] border-2 bg-[var(--color-surface-muted)] p-5 text-center shadow-lg transition-transform"
-            >
-              {previewTab !== "raw" && template !== "minimal" && (
-                <>
+            {previewTab === "raw" || template === "minimal" ? (
+              <div
+                style={{ transform: `scale(${zoom / 100})`, transformOrigin: "center" }}
+                className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-6 text-center shadow-lg transition-transform"
+              >
+                <div className="relative inline-flex items-center justify-center">
+                  {qrDataUrl && (
+                    <img
+                      src={qrDataUrl}
+                      alt={`Raw UPI QR for ${vpa}`}
+                      style={{
+                        width: `${Math.max(qrSizePx, 240)}px`,
+                        height: `${Math.max(qrSizePx, 240)}px`,
+                      }}
+                      className="block rounded-md"
+                    />
+                  )}
+                  {centerLogoMode === "upi" && (
+                    <span className="absolute flex h-12 w-12 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-xs font-black text-[var(--color-text-primary)] shadow-xs">
+                      UPI
+                    </span>
+                  )}
+                  {centerLogoMode === "custom" && customLogoImg && (
+                    <img
+                      src={customLogoImg.src}
+                      alt="Center logo"
+                      className="absolute h-12 w-12 rounded-md bg-[var(--color-surface-muted)] p-0.5 object-contain shadow-xs"
+                    />
+                  )}
+                </div>
+                <p className="mt-3 text-xs font-semibold text-[var(--color-text-secondary)]">
+                  {vpa}
+                </p>
+              </div>
+            ) : previewTab === "two-a4" || template === "two-a4" ? (
+              <div
+                style={{ transform: `scale(${zoom / 100})`, transformOrigin: "center" }}
+                className="flex flex-col items-center transition-transform"
+              >
+                <div className="flex flex-col sm:flex-row items-stretch justify-center gap-4">
+                  {[0, 1].map((slotIdx) => (
+                    <React.Fragment key={slotIdx}>
+                      {slotIdx === 1 && (
+                        <div className="hidden sm:flex flex-col items-center justify-center px-1 select-none">
+                          <div className="h-full border-l-2 border-dashed border-[var(--color-border-strong)] relative flex items-center justify-center">
+                            <span
+                              style={{ writingMode: "vertical-rl" }}
+                              className="rotate-180 bg-[var(--color-surface-subtle)] px-1 py-2 text-[10px] font-semibold text-[var(--color-text-muted)] whitespace-nowrap"
+                            >
+                              ✂ -- Cut along line to separate 2 standees -- ✂
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                      <div
+                        style={{
+                          borderColor: activeTheme.primaryRgb,
+                          backgroundImage: `linear-gradient(180deg, ${activeTheme.softBgRgb} 0%, rgb(255,255,255) 28%)`,
+                        }}
+                        className="w-[270px] rounded-[18px] border-2 bg-[var(--color-surface-muted)] p-4 text-center shadow-md"
+                      >
+                        <span
+                          style={{ backgroundColor: activeTheme.primaryRgb }}
+                          className="inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[var(--color-on-accent)]"
+                        >
+                          ⚡ {topBanner}
+                        </span>
+                        <h3 className="mt-2.5 text-sm font-extrabold text-[var(--color-text-primary)]">
+                          {payeeName}
+                        </h3>
+                        {shopContact && (
+                          <p className="mt-0.5 inline-flex items-center justify-center gap-1 text-[10px] font-semibold text-[var(--color-text-secondary)]">
+                            <Phone className="h-2.5 w-2.5 text-[var(--color-error-text)]" />
+                            {shopContact}
+                          </p>
+                        )}
+                        {vleId && (
+                          <div className="mt-1">
+                            <span className="inline-block rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-0.5 text-[9px] font-bold text-[var(--color-text-secondary)]">
+                              {vleId}
+                            </span>
+                          </div>
+                        )}
+                        <div className="mt-2.5 mx-auto rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-2.5 shadow-xs inline-flex flex-col items-center">
+                          <div className="relative flex items-center justify-center">
+                            {qrDataUrl && (
+                              <img
+                                src={qrDataUrl}
+                                alt={`UPI QR ${slotIdx + 1}`}
+                                className="h-[156px] w-[156px] block rounded"
+                              />
+                            )}
+                            {centerLogoMode === "upi" && (
+                              <span className="absolute flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[9px] font-black text-[var(--color-text-primary)] shadow-xs">
+                                UPI
+                              </span>
+                            )}
+                          </div>
+                          {showVerifiedTag && (
+                            <span
+                              style={{ color: activeTheme.qrHex }}
+                              className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-strong)] px-2.5 py-0.5 text-[9px] font-bold"
+                            >
+                              <ShieldCheck className="h-2.5 w-2.5" />
+                              Verified Merchant Counter
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-2 py-1.5 text-[10px] font-bold text-[var(--color-text-primary)]">
+                          UPI ID: {vpa}
+                        </div>
+                        {showAppsStrip && (
+                          <div className="mt-2.5 space-y-1">
+                            <p className="text-[8.5px] font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
+                              {subtitleText}
+                            </p>
+                            <div className="flex flex-wrap items-center justify-center gap-1">
+                              {APP_BADGES.map((b) => (
+                                <span
+                                  key={b.name}
+                                  className={`rounded border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[8.5px] font-bold ${b.colorClass}`}
+                                >
+                                  {b.name}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {showThankYouFooter && (
+                          <p className="mt-2.5 text-[8.5px] font-medium text-[var(--color-text-muted)]">
+                            Thank You for Visiting! • Powered by Cyber Cafe Tools
+                          </p>
+                        )}
+                      </div>
+                    </React.Fragment>
+                  ))}
+                </div>
+                <div className="mt-3 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3.5 py-1 text-[10.5px] font-semibold text-[var(--color-text-muted)] shadow-xs">
+                  2-on-1 A4 Dual Print Sheet with Cut Guide
+                </div>
+              </div>
+            ) : (
+              <>
+                <div
+                  style={{
+                    transform: `scale(${zoom / 100})`,
+                    transformOrigin: "center",
+                    borderColor: activeTheme.primaryRgb,
+                    backgroundImage: `linear-gradient(180deg, ${activeTheme.softBgRgb} 0%, rgb(255,255,255) 28%)`,
+                  }}
+                  className="w-full max-w-[350px] rounded-[22px] border-2 bg-[var(--color-surface-muted)] p-5 text-center shadow-lg transition-transform"
+                >
                   <span
                     style={{ backgroundColor: activeTheme.primaryRgb }}
                     className="inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-on-accent)]"
@@ -1015,85 +1171,84 @@ export function PaymentQrWorkspace() {
                       </span>
                     </div>
                   )}
-                </>
-              )}
 
-              {/* Elevated White QR Box */}
-              <div className="mt-3.5 mx-auto rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-3 shadow-sm inline-flex flex-col items-center">
-                <div className="relative flex items-center justify-center">
-                  {qrDataUrl && (
-                    <img
-                      src={qrDataUrl}
-                      alt={`UPI QR Code for ${vpa}`}
-                      style={{ width: `${Math.min(qrSizePx, 220)}px`, height: `${Math.min(qrSizePx, 220)}px` }}
-                      className="block rounded-md"
-                    />
-                  )}
-                  {centerLogoMode === "upi" && (
-                    <span className="absolute flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[11px] font-black text-[var(--color-text-primary)] shadow-xs">
-                      UPI
-                    </span>
-                  )}
-                  {centerLogoMode === "custom" && customLogoImg && (
-                    <img
-                      src={customLogoImg.src}
-                      alt="Center logo"
-                      className="absolute h-10 w-10 rounded-md bg-[var(--color-surface-muted)] p-0.5 object-contain shadow-xs"
-                    />
-                  )}
-                </div>
+                  {/* Elevated White QR Box */}
+                  <div className="mt-3.5 mx-auto rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-3 shadow-sm inline-flex flex-col items-center">
+                    <div className="relative flex items-center justify-center">
+                      {qrDataUrl && (
+                        <img
+                          src={qrDataUrl}
+                          alt={`UPI QR Code for ${vpa}`}
+                          style={{ width: `${Math.min(qrSizePx, 220)}px`, height: `${Math.min(qrSizePx, 220)}px` }}
+                          className="block rounded-md"
+                        />
+                      )}
+                      {centerLogoMode === "upi" && (
+                        <span className="absolute flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[11px] font-black text-[var(--color-text-primary)] shadow-xs">
+                          UPI
+                        </span>
+                      )}
+                      {centerLogoMode === "custom" && customLogoImg && (
+                        <img
+                          src={customLogoImg.src}
+                          alt="Center logo"
+                          className="absolute h-10 w-10 rounded-md bg-[var(--color-surface-muted)] p-0.5 object-contain shadow-xs"
+                        />
+                      )}
+                    </div>
 
-                {showVerifiedTag && (
-                  <span
-                    style={{ color: activeTheme.qrHex }}
-                    className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-strong)] px-3 py-0.5 text-[10px] font-bold"
-                  >
-                    <ShieldCheck className="h-3 w-3" />
-                    Verified Merchant Counter
-                  </span>
-                )}
-              </div>
-
-              {/* VPA Pill */}
-              <div className="mt-3 rounded-[var(--radius-lg)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-3 py-2 text-[11.5px] font-bold text-[var(--color-text-primary)]">
-                UPI ID: {vpa}
-              </div>
-
-              {amount.trim() && Number(amount) > 0 && (
-                <p style={{ color: activeTheme.qrHex }} className="mt-1.5 text-xs font-extrabold">
-                  Fixed Amount: ₹{amount}
-                </p>
-              )}
-
-              {/* Apps Strip */}
-              {showAppsStrip && previewTab !== "raw" && template !== "minimal" && (
-                <div className="mt-3.5 space-y-1.5">
-                  <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
-                    {subtitleText}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-1">
-                    {APP_BADGES.map((b) => (
+                    {showVerifiedTag && (
                       <span
-                        key={b.name}
-                        className={`rounded border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[10px] font-bold ${b.colorClass}`}
+                        style={{ color: activeTheme.qrHex }}
+                        className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-strong)] px-3 py-0.5 text-[10px] font-bold"
                       >
-                        {b.name}
+                        <ShieldCheck className="h-3 w-3" />
+                        Verified Merchant Counter
                       </span>
-                    ))}
+                    )}
                   </div>
+
+                  {/* VPA Pill */}
+                  <div className="mt-3 rounded-[var(--radius-lg)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-3 py-2 text-[11.5px] font-bold text-[var(--color-text-primary)]">
+                    UPI ID: {vpa}
+                  </div>
+
+                  {amount.trim() && Number(amount) > 0 && (
+                    <p style={{ color: activeTheme.qrHex }} className="mt-1.5 text-xs font-extrabold">
+                      Fixed Amount: ₹{amount}
+                    </p>
+                  )}
+
+                  {showAppsStrip && (
+                    <div className="mt-3.5 space-y-1.5">
+                      <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]">
+                        {subtitleText}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        {APP_BADGES.map((b) => (
+                          <span
+                            key={b.name}
+                            className={`rounded border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-[10px] font-bold ${b.colorClass}`}
+                          >
+                            {b.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {showThankYouFooter && (
+                    <p className="mt-3 text-[9.5px] font-medium text-[var(--color-text-muted)]">
+                      Thank You for Visiting! • Powered by Cyber Cafe Tools
+                    </p>
+                  )}
                 </div>
-              )}
 
-              {showThankYouFooter && previewTab !== "raw" && template !== "minimal" && (
-                <p className="mt-3 text-[9.5px] font-medium text-[var(--color-text-muted)]">
-                  Thank You for Visiting! • Powered by Cyber Cafe Tools
-                </p>
-              )}
-            </div>
-
-            <div className="mt-3 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3.5 py-1 text-[10.5px] font-semibold text-[var(--color-text-muted)] shadow-xs">
-              {layoutFormat} • 300 DPI Ready
-            </div>
+                <div className="mt-3 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3.5 py-1 text-[10.5px] font-semibold text-[var(--color-text-muted)] shadow-xs">
+                  {layoutFormat} • 300 DPI Ready
+                </div>
+              </>
+            )}
           </div>
 
           {/* Bottom Export Strip */}
