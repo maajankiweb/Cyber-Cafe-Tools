@@ -1,201 +1,138 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import {
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  Globe,
-  Printer,
-  ShieldCheck,
-  Sparkles,
-  Users,
-  Zap,
-} from "lucide-react";
+import { Store } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingButtons } from "@/components/FloatingButtons";
 
 export const metadata: Metadata = {
-  title: "About Us — Cyber Cafe Tools & Gov All Site",
+  title: "About Us | Cyber Cafe Tools",
   description:
-    "Learn how Cyber Cafe Tools helps Indian Cyber Cafés, CSC Centers, and Online Form operators print calibrated ID cards, passport photos, PDFs, and access 140+ government portals.",
-  alternates: {
-    canonical: "/about",
-  },
+    "Empowering 20,000+ cyber café owners, Xerox shop operators, and citizen service centers across India with instant print automation tools.",
 };
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFBFD]">
+    <div className="min-h-screen flex flex-col bg-[var(--color-surface-subtle)]">
       <Navbar />
-      <main className="flex-1 max-w-[1150px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-10">
-        {/* Hero */}
-        <section className="hero-emerald-gradient rounded-[22px] px-5 sm:px-8 py-9 sm:py-12 text-center text-white shadow-md">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/15 border border-white/25 text-[11.5px] font-semibold mb-3">
-            <Sparkles className="w-3.5 h-3.5 text-[#A2F1E6]" aria-hidden="true" />
-            <span>About Cyber Cafe Tools</span>
+      <main className="flex-1 max-w-[960px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+        <header className="text-center space-y-3">
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[var(--color-surface-strong)] border border-[var(--color-border-accent)] text-[var(--color-accent)] text-xs font-bold">
+            About Our Platform
           </span>
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-            Built for Indian Cyber Cafés, CSC Centers &amp; Online Form Desks
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[var(--color-text-primary)]">
+            About Us
           </h1>
-          <p className="mt-3 text-xs sm:text-sm text-white/95 max-w-2xl mx-auto leading-relaxed">
-            Cyber Cafe Tools brings together 140+ fast, browser-based print &amp; PDF utilities
-            and a master directory of 140+ Indian &amp; Bihar Government portals — helping counter
-            operators serve customers in seconds without heavy desktop software.
+          <p className="text-sm text-[var(--color-text-secondary)] max-w-2xl mx-auto leading-relaxed">
+            Empowering 20,000+ cyber café owners, Xerox shop operators, and citizen service centers
+            across India with instant print automation tools.
           </p>
-        </section>
+        </header>
 
-        {/* 3 Core Pillars */}
-        <section aria-label="Core principles" className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="bg-white border border-[#E2E8F0] hover:border-[#10B981] rounded-[14px] p-6 shadow-xs transition-all">
-            <span className="w-10 h-10 rounded-[10px] bg-[#ECFDF5] text-[#059669] flex items-center justify-center mb-3">
-              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <h2 className="text-sm font-bold text-[#0F172A]">100% Client-Side Privacy</h2>
-            <p className="mt-1.5 text-xs text-[#475569] leading-relaxed">
-              Every customer photo, Aadhaar/PAN scan, and PDF is processed in local browser RAM and
-              is never uploaded to or stored on any external server.
-            </p>
-          </div>
-
-          <div className="bg-white border border-[#E2E8F0] hover:border-[#10B981] rounded-[14px] p-6 shadow-xs transition-all">
-            <span className="w-10 h-10 rounded-[10px] bg-[#ECFDF5] text-[#059669] flex items-center justify-center mb-3">
-              <Printer className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <h2 className="text-sm font-bold text-[#0F172A]">Calibrated Print Presets</h2>
-            <p className="mt-1.5 text-xs text-[#475569] leading-relaxed">
-              Exact 4×6 inch, A4, and CR80 (85.6 × 54 mm) dimensions at 300 DPI calibrated for
-              Epson EcoTank, Canon Pixma, and HP Ink Tank printers.
-            </p>
-          </div>
-
-          <div className="bg-white border border-[#E2E8F0] hover:border-[#10B981] rounded-[14px] p-6 shadow-xs transition-all">
-            <span className="w-10 h-10 rounded-[10px] bg-[#ECFDF5] text-[#059669] flex items-center justify-center mb-3">
-              <Zap className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <h2 className="text-sm font-bold text-[#0F172A]">2-Second Counter Workflow</h2>
-            <p className="mt-1.5 text-xs text-[#475569] leading-relaxed">
-              Zero logins, zero watermarks, and instant Hinglish search across tools and
-              government websites so every customer leaves faster.
-            </p>
-          </div>
-        </section>
-
-        {/* What We Offer */}
-        <section className="bg-white border border-[#E2E8F0] rounded-[18px] p-6 sm:p-8 shadow-xs space-y-6">
-          <div className="space-y-1.5">
-            <h2 className="text-lg sm:text-xl font-extrabold text-[#0F172A]">
-              Everything Needed at a Modern Digital Seva Counter
+        <div className="rounded-[var(--radius-xl)] border border-[var(--color-border-accent)] bg-[var(--color-surface-strong)] p-5 flex items-start gap-3">
+          <Store className="w-5 h-5 text-[var(--color-accent)] shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
+              The Dedicated Workstation for Bharat&apos;s Cyber Cafés &amp; Print Desks
             </h2>
-            <p className="text-xs sm:text-sm text-[#475569]">
-              From preparing exam form photos to opening Bihar RTPS, Bihar Bhumi, or Smart PDS
-              Ration Card portals in one click.
+            <p className="text-xs text-[var(--color-text-secondary)] mt-1 leading-relaxed">
+              Built specifically for the everyday reality of Indian cyber café operators, Xerox
+              centers, and CSC Jan Seva Kendras. We replace slow, complicated desktop software with
+              instant 15-second browser automation.
             </p>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="bg-[#FAFBFD] border border-[#E2E8F0] rounded-[14px] p-5 space-y-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-[9px] bg-[#ECFDF5] text-[#047857] flex items-center justify-center">
-                  <Printer className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <h3 className="text-sm font-bold text-[#0F172A]">
-                  140+ Photo, ID &amp; PDF Utilities
-                </h3>
-              </div>
-              <ul className="space-y-1.5 text-xs text-[#475569]">
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Smart ID Card Scanner &amp; CR80 PVC Print Layout</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Passport Photo Maker (4×6 &amp; A4) and Exam KB Compressors</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>PDF Merge, Split, JPG-to-PDF, Watermark &amp; Counter UPI QR Standees</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="bg-[#FAFBFD] border border-[#E2E8F0] rounded-[14px] p-5 space-y-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-[9px] bg-[#ECFDF5] text-[#047857] flex items-center justify-center">
-                  <Globe className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <h3 className="text-sm font-bold text-[#0F172A]">
-                  Gov All Site Master Directory
-                </h3>
-              </div>
-              <ul className="space-y-1.5 text-xs text-[#475569]">
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>140+ verified Indian &amp; Bihar portals across 14 categories</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Hindi/Hinglish search (jati, niwas, rashan, khata, bijli, pension)</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>Favorites, Recently Visited, Docs Needed checklists &amp; WhatsApp share</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        {/* Who We Serve */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-6 flex items-start gap-4">
-            <span className="w-10 h-10 rounded-[10px] bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
-              <Building2 className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold text-[#0F172A]">
-                Cyber Cafés, CSC &amp; Vasudha Kendras
-              </h2>
-              <p className="mt-1 text-xs text-[#475569] leading-relaxed">
-                Eliminate repetitive Photoshop templates and scattered browser bookmarks. Keep your
-                counter workflow fast, private, and standardized.
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-6 flex items-start gap-4">
-            <span className="w-10 h-10 rounded-[10px] bg-[#ECFDF5] text-[#047857] flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold text-[#0F172A]">
-                Students, Job Applicants &amp; Citizens
-              </h2>
-              <p className="mt-1 text-xs text-[#475569] leading-relaxed">
-                Quickly resize exam photos, merge PDFs, check required documents, and open genuine
-                official government portals safely.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* CTAs */}
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Link
-            href="/tools"
-            className="inline-flex items-center gap-1.5 px-6 py-3 rounded-[12px] bg-[#047857] hover:bg-[#059669] text-white text-xs font-bold shadow-sm transition-colors"
-          >
-            <span>Browse All Cyber Cafe Tools</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/gov-all-site"
-            className="inline-flex items-center gap-1.5 px-6 py-3 rounded-[12px] bg-white border border-[#E2E8F0] hover:border-[#10B981] text-[#0F172A] text-xs font-bold shadow-xs transition-colors"
-          >
-            <Globe className="w-4 h-4 text-[#047857]" aria-hidden="true" />
-            <span>Open Gov All Site Directory</span>
-          </Link>
         </div>
+
+        <article className="bg-[var(--color-surface-muted)] border border-[var(--color-border-default)] rounded-[var(--radius-xl)] p-6 sm:p-8 shadow-[var(--shadow-1)] space-y-6 text-sm text-[var(--color-text-secondary)] leading-relaxed">
+          <section className="space-y-2.5">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">1. Who We Are</h2>
+            <p>
+              Cyber Cafe Tools is India&apos;s leading cloud-powered utility suite designed exclusively
+              for the retail document processing ecosystem. Across more than 300,000 cyber cafés,
+              Common Service Centers (CSC), photo studios, and photocopy shops, operators spend
+              countless hours wrestling with heavy desktop editors (like Photoshop and CorelDraw)
+              just to perform repetitive tasks — such as arranging passport photos on 4×6 sheets,
+              straightening tilted mobile scans, or extracting front and back sides of an Aadhaar
+              card onto a single page.
+            </p>
+            <p>
+              We created Cyber Cafe Tools to eliminate that complexity. With our zero-install,
+              browser-based suite, any cyber café owner or apprentice staff member can generate
+              professional, print-ready documents in less than 15 seconds — serving customers
+              faster, reducing queues, and maximizing daily counter earnings.
+            </p>
+          </section>
+
+          <section className="space-y-2.5">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">
+              2. The Problem We Solve at the Counter
+            </h2>
+            <p>
+              In a busy cyber café, speed is everything. When 5 customers are waiting in line for
+              online form submissions, exam printouts, and passport photos:
+            </p>
+            <ul className="list-disc list-inside space-y-1.5">
+              <li>Opening heavy desktop graphics software takes 1 to 2 minutes just to load.</li>
+              <li>
+                Manual cropping, DPI resolution adjustment, and page margin calculations waste
+                precious operator time.
+              </li>
+              <li>
+                Crooked mobile camera photos sent over WhatsApp require frustrating manual
+                perspective distortion corrections.
+              </li>
+              <li>
+                Inkjet printer margins on standard photo paper (4×6 and A4) often clip image
+                borders, wasting expensive photo paper.
+              </li>
+            </ul>
+            <p>
+              Cyber Cafe Tools solves all of these challenges with smart, single-click presets
+              pre-calibrated to the exact paper specifications of Epson, Canon, HP, and Brother
+              counter printers.
+            </p>
+          </section>
+
+          <section className="space-y-2.5">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">
+              3. Our Core Pillars
+            </h2>
+            <ul className="list-disc list-inside space-y-2">
+              <li>
+                <strong className="text-[var(--color-text-primary)]">100% In-Browser Privacy:</strong>{" "}
+                Customer identity documents never leave your computer. All processing happens in
+                local browser memory without storing files on cloud servers.
+              </li>
+              <li>
+                <strong className="text-[var(--color-text-primary)]">Millimeter Precision:</strong>{" "}
+                Every layout is calibrated to physical standards — from 35×45mm and 2×2 inch photo
+                sizes to 85.60×53.98mm CR-80 card specifications.
+              </li>
+              <li>
+                <strong className="text-[var(--color-text-primary)]">Paper &amp; Ink Conservation:</strong>{" "}
+                Smart layouts position prints to save paper and minimize ink waste, allowing cyber
+                cafés to reuse remaining page space for future prints.
+              </li>
+              <li>
+                <strong className="text-[var(--color-text-primary)]">Zero Learning Curve:</strong>{" "}
+                Clean, intuitive controls allow even newly hired counter staff to format documents
+                with zero graphic design experience.
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-2.5">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">
+              4. Platform Roadmap &amp; Continuous Innovation
+            </h2>
+            <p>
+              We continuously expand our tool collection based on direct feedback from cyber café
+              operators across tier 1, tier 2, and rural Indian markets. From integrated official
+              citizen portal shortcuts (UIDAI, NSDL, Parivahan, PM-JAY, and Bihar RTPS/Bhumi) to
+              modern document straighteners, Cyber Cafe Tools is committed to being the
+              indispensable digital workbench for document centers nationwide.
+            </p>
+          </section>
+        </article>
       </main>
       <Footer />
       <FloatingButtons />

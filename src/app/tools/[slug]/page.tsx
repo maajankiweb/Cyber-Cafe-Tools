@@ -5,15 +5,29 @@ import { FloatingButtons } from "@/components/FloatingButtons";
 import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from "@/data/tools";
 import { ToolPageShell } from "@/components/ToolPageShell";
 import { PassportPhotoWorkspace } from "@/components/workspaces/PassportPhotoWorkspace";
+import { MultiPhotoSheetWorkspace } from "@/components/workspaces/MultiPhotoSheetWorkspace";
+import { FourBySixOnA4Workspace } from "@/components/workspaces/FourBySixOnA4Workspace";
+import { JointPhotoWorkspace } from "@/components/workspaces/JointPhotoWorkspace";
+import { NotaryPhotoWorkspace } from "@/components/workspaces/NotaryPhotoWorkspace";
 import { PvcIdCardWorkspace } from "@/components/workspaces/PvcIdCardWorkspace";
+import { PvcAutoCropWorkspace } from "@/components/workspaces/PvcAutoCropWorkspace";
+import { AadhaarPanMaskWorkspace } from "@/components/workspaces/AadhaarPanMaskWorkspace";
+import { AadhaarPanSlipWorkspace } from "@/components/workspaces/AadhaarPanSlipWorkspace";
+import { IdCardCreatorWorkspace } from "@/components/workspaces/IdCardCreatorWorkspace";
 import { ImageToolsWorkspace } from "@/components/workspaces/ImageToolsWorkspace";
 import { PdfToolsWorkspace } from "@/components/workspaces/PdfToolsWorkspace";
 import { PaymentQrWorkspace } from "@/components/workspaces/PaymentQrWorkspace";
+import { DocumentScannerWorkspace } from "@/components/workspaces/DocumentScannerWorkspace";
+import { FormatConverterWorkspace } from "@/components/workspaces/FormatConverterWorkspace";
+import { JobApplicationWorkspace } from "@/components/workspaces/JobApplicationWorkspace";
+import { MarriageCardWorkspace } from "@/components/workspaces/MarriageCardWorkspace";
 import { BiodataResumeWorkspace } from "@/components/workspaces/BiodataResumeWorkspace";
 import { ExamPresetWorkspace } from "@/components/workspaces/ExamPresetWorkspace";
 import { MultiIdSheetWorkspace } from "@/components/workspaces/MultiIdSheetWorkspace";
 import { PdfAdvancedWorkspace } from "@/components/workspaces/PdfAdvancedWorkspace";
 import { CafeBusinessWorkspace } from "@/components/workspaces/CafeBusinessWorkspace";
+import { FontConverterWorkspace } from "@/components/workspaces/FontConverterWorkspace";
+import { ShopPosterWorkspace } from "@/components/workspaces/ShopPosterWorkspace";
 import { PdfExtendedWorkspace, type PdfExtendedMode } from "@/components/workspaces/PdfExtendedWorkspace";
 import { ImageExtendedWorkspace, type ImageExtendedMode } from "@/components/workspaces/ImageExtendedWorkspace";
 import { DocumentExtendedWorkspace, type DocumentExtendedMode } from "@/components/workspaces/DocumentExtendedWorkspace";
@@ -115,22 +129,57 @@ export default async function ToolWorkspacePage({
             relatedTools={relatedTools}
           >
 
-          {tool.interactiveType === "passport-photo" && (
-            <PassportPhotoWorkspace title={tool.title} />
-          )}
-          {tool.interactiveType === "pvc-id-card" && <PvcIdCardWorkspace title={tool.title} />}
+          {tool.interactiveType === "passport-photo" &&
+            (tool.slug === "4x6-photo-print" ? (
+              <MultiPhotoSheetWorkspace mode="4x6" />
+            ) : tool.slug === "a4-photo-print" ? (
+              <MultiPhotoSheetWorkspace mode="a4" />
+            ) : tool.slug === "4x6-photos-on-a4" ? (
+              <FourBySixOnA4Workspace />
+            ) : tool.slug === "joint-photo-maker" ? (
+              <JointPhotoWorkspace />
+            ) : tool.slug === "notary-photo-maker" ? (
+              <NotaryPhotoWorkspace />
+            ) : (
+              <PassportPhotoWorkspace title={tool.title} />
+            ))}
+          {tool.interactiveType === "pvc-id-card" &&
+            (tool.slug === "pvc-auto-crop" ? (
+              <PvcAutoCropWorkspace />
+            ) : tool.slug === "aadhaar-pan-mask-tool" ? (
+              <AadhaarPanMaskWorkspace />
+            ) : tool.slug === "aadhaar-pan-slip-print" ? (
+              <AadhaarPanSlipWorkspace />
+            ) : tool.slug === "pro-id-maker" ? (
+              <IdCardCreatorWorkspace mode="pro" />
+            ) : tool.slug === "smart-id-maker" ? (
+              <IdCardCreatorWorkspace mode="smart" />
+            ) : (
+              <PvcIdCardWorkspace title={tool.title} variant="layout" />
+            ))}
           {(tool.interactiveType === "image-compressor" ||
             tool.interactiveType === "image-resizer" ||
-            tool.interactiveType === "signature-cleaner") && (
-            <ImageToolsWorkspace mode={tool.interactiveType} title={tool.title} />
-          )}
-          {(tool.interactiveType === "jpg-to-pdf" || tool.interactiveType === "merge-pdf") && (
-            <PdfToolsWorkspace mode={tool.interactiveType} title={tool.title} />
-          )}
+            tool.interactiveType === "signature-cleaner") &&
+            (tool.slug === "jpg-to-png" || tool.slug === "png-to-jpg" ? (
+              <FormatConverterWorkspace mode={tool.slug} />
+            ) : (
+              <ImageToolsWorkspace mode={tool.interactiveType} title={tool.title} />
+            ))}
+          {(tool.interactiveType === "jpg-to-pdf" || tool.interactiveType === "merge-pdf") &&
+            (tool.slug === "document-scanner-pdf" ? (
+              <DocumentScannerWorkspace />
+            ) : (
+              <PdfToolsWorkspace mode={tool.interactiveType} title={tool.title} />
+            ))}
           {tool.interactiveType === "payment-qr" && <PaymentQrWorkspace />}
-          {tool.interactiveType === "biodata-resume" && (
-            <BiodataResumeWorkspace title={tool.title} />
-          )}
+          {tool.interactiveType === "biodata-resume" &&
+            (tool.slug === "job-application-maker" ? (
+              <JobApplicationWorkspace />
+            ) : tool.slug === "marriage-card-creator" ? (
+              <MarriageCardWorkspace />
+            ) : (
+              <BiodataResumeWorkspace title={tool.title} />
+            ))}
           {tool.interactiveType === "exam-preset" && <ExamPresetWorkspace title={tool.title} />}
           {tool.interactiveType === "multi-id-sheet" && (
             <MultiIdSheetWorkspace title={tool.title} />
@@ -138,15 +187,27 @@ export default async function ToolWorkspacePage({
           {(tool.interactiveType === "pdf-compress" ||
             tool.interactiveType === "pdf-split-rotate" ||
             tool.interactiveType === "pdf-unlock" ||
-            tool.interactiveType === "pdf-watermark") && (
-            <PdfAdvancedWorkspace mode={tool.interactiveType} title={tool.title} />
-          )}
+            tool.interactiveType === "pdf-watermark") &&
+            (tool.slug === "pdf-to-jpg" ? (
+              <FormatConverterWorkspace mode="pdf-to-jpg" />
+            ) : (
+              <PdfAdvancedWorkspace mode={tool.interactiveType} title={tool.title} />
+            ))}
           {(tool.interactiveType === "cash-receipt" ||
             tool.interactiveType === "age-calculator" ||
             tool.interactiveType === "hindi-converter" ||
-            tool.interactiveType === "rate-card") && (
-            <CafeBusinessWorkspace mode={tool.interactiveType} title={tool.title} />
-          )}
+            tool.interactiveType === "rate-card") &&
+            (tool.slug === "font-converter" ? (
+              <FontConverterWorkspace />
+            ) : tool.slug === "pro-poster-maker" ? (
+              <ShopPosterWorkspace mode="poster" />
+            ) : tool.slug === "shop-promotion" ? (
+              <ShopPosterWorkspace mode="promo" />
+            ) : tool.slug === "shop-rate-list-banner" ? (
+              <ShopPosterWorkspace mode="rate" />
+            ) : (
+              <CafeBusinessWorkspace mode={tool.interactiveType} title={tool.title} />
+            ))}
           {PDF_EXTENDED_MODES.has(tool.interactiveType) && (
             <PdfExtendedWorkspace mode={tool.interactiveType as PdfExtendedMode} title={tool.title} />
           )}

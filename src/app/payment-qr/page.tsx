@@ -1,28 +1,38 @@
-import { QrCode } from "lucide-react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingButtons } from "@/components/FloatingButtons";
+import { ToolPageShell } from "@/components/ToolPageShell";
 import { PaymentQrWorkspace } from "@/components/workspaces/PaymentQrWorkspace";
+import { ALL_TOOLS, TOOL_CATEGORIES, getToolBySlug } from "@/data/tools";
+
+export const metadata: Metadata = {
+  title: "UPI QR Code Generator",
+  description:
+    "Generate stylish UPI payment QR codes with customizable amounts, templates, and 300 DPI A4 standee printing.",
+};
 
 export default function PaymentQrPage() {
+  const tool = getToolBySlug("upi-qr-code-generator");
+  if (!tool) notFound();
+
+  const category = TOOL_CATEGORIES.find((c) => c.id === tool.categoryId);
+  const relatedTools = (category?.tools || ALL_TOOLS)
+    .filter((t) => t.slug !== tool.slug)
+    .slice(0, 6);
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFBFD]">
+    <div className="min-h-screen flex flex-col bg-[var(--color-surface-subtle)]">
       <Navbar />
-      <main className="flex-1 max-w-[1150px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
-        <div className="hero-emerald-gradient rounded-[22px] px-5 sm:px-8 py-9 text-center text-white shadow-md no-print">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/15 border border-white/25 text-[11.5px] font-semibold mb-3">
-            <QrCode className="w-3.5 h-3.5 text-[#A2F1E6]" aria-hidden="true" />
-            <span>Instant Counter QR Tent Card</span>
-          </span>
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-            UPI Payment QR Generator
-          </h1>
-          <p className="mt-2.5 text-xs sm:text-sm text-white/95 max-w-xl mx-auto leading-relaxed">
-            Generate a scannable NPCI-standard UPI QR standee for PhonePe, Google Pay, and Paytm
-            ready to print for your cyber café or Xerox counter.
-          </p>
-        </div>
-        <PaymentQrWorkspace />
+      <main className="flex-1 max-w-[1250px] w-full mx-auto px-4 sm:px-6 py-8 space-y-10">
+        <ToolPageShell
+          tool={tool}
+          categoryTitle={category?.title ?? "Utilities"}
+          relatedTools={relatedTools}
+        >
+          <PaymentQrWorkspace />
+        </ToolPageShell>
       </main>
       <Footer />
       <FloatingButtons />

@@ -139,7 +139,7 @@ export function HomeClient() {
   }, [normalizedQuery]);
 
   const filteredSections = useMemo(() => {
-    if (!normalizedQuery) return HOME_TOOL_SECTIONS;
+    if (!normalizedQuery) return HOME_TOOL_SECTIONS.slice(0, 4);
     return HOME_TOOL_SECTIONS.map((sec) => ({
       ...sec,
       tools: sec.tools.filter(
@@ -328,8 +328,11 @@ export function HomeClient() {
           </div>
         ) : (
           filteredSections.map((section) => {
-            const visibleTools = normalizedQuery ? section.tools : section.tools.slice(0, 5);
-            const colsClass = "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5";
+            const visibleTools = normalizedQuery ? section.tools : section.tools.slice(0, section.cols);
+            const colsClass =
+              section.cols === 5
+                ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+                : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6";
 
             return (
               <div key={section.id}>
@@ -350,14 +353,6 @@ export function HomeClient() {
                     <span className="hidden md:inline text-[12px] font-medium text-[#64748B]">
                       {section.rightText}
                     </span>
-                    {!normalizedQuery && section.tools.length > 5 && (
-                      <Link
-                        href="/tools"
-                        className="inline-flex items-center gap-1 text-[12px] font-bold text-[#059669] hover:underline shrink-0"
-                      >
-                        View all {section.tools.length} <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
-                    )}
                   </div>
                 </div>
 

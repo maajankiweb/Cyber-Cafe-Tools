@@ -6,8 +6,10 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   CreditCard,
   Download,
   FileImage,
@@ -15,13 +17,11 @@ import {
   Info,
   Layers,
   Loader2,
-  Lock,
   Printer,
   RotateCcw,
   Scissors,
   ShieldCheck,
   Sliders,
-  Sparkles,
   Trash2,
   Upload,
   Zap,
@@ -108,11 +108,11 @@ const COMPARISON_ROWS = [
 ];
 
 const TECH_SPECS = [
-  { label: "Supported Input Formats", value: "JPG, PNG, WEBP", badge: "Lossless Ready" },
+  { label: "Supported Input Formats", value: "JPG, PNG, WEBP, PDF", badge: "Multi-Format" },
   { label: "ID Card Standard", value: "CR80 (85.6 × 54 mm)", badge: "ISO 7810" },
   { label: "Output Print Resolution", value: "300 DPI High-Res PNG", badge: "Print Sharp" },
   { label: "Supported Paper Sizes", value: "A4, 4×6 Photo, CR80", badge: "Epson / Canon" },
-  { label: "Image Enhancement", value: "Brightness & Contrast", badge: "Live Preview" },
+  { label: "Perspective & Enhance", value: "Auto Crop, Bright & Contrast", badge: "Live Preview" },
   { label: "Privacy & Processing", value: "100% Client-Side RAM", badge: "Zero Upload" },
 ];
 
@@ -136,6 +136,14 @@ const FAQS = [
   {
     q: "What should I do if a WhatsApp ID photo looks dark or dull?",
     a: "Switch to the Enhance & Export tab and increase Brightness (+10% to +20%) and Contrast (+10% to +15%) to brighten shadowed phone photos before printing.",
+  },
+  {
+    q: "Can I add cut marks for easier lamination pouch trimming?",
+    a: "Yes. Keep 'Show Cut Marks' enabled in Layout & Print to render light dashed trim lines around every front and back card.",
+  },
+  {
+    q: "Does it support both A4 and 4×6 photo paper?",
+    a: "Yes. You can switch between A4 Sheet (210 × 297 mm), 4×6 Photo Paper (102 × 152 mm), and Single CR80 Dual export anytime.",
   },
 ];
 
@@ -374,12 +382,18 @@ export function SmartIdScannerPage() {
 
   return (
     <div className="space-y-12">
-      {/* 1. Centered Hero Header */}
-      <section className="text-center space-y-3 pt-1 no-print">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[var(--radius-step8)] bg-[var(--color-surface-strong)] text-[var(--color-accent)] border border-[var(--color-border-accent)] text-[11px] font-bold uppercase tracking-wider">
-          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Smart Print &amp; ID Tool</span>
-        </span>
+      {/* 1. Centered Hero Header (Matching Screenshot) */}
+      <section className="text-center space-y-3 pt-2 no-print">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[var(--radius-step8)] bg-[var(--color-surface-strong)] text-[var(--color-accent)] border border-[var(--color-border-accent)] text-[10.5px] font-bold uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent-bright)]" />
+            <span>ID Cards</span>
+          </span>
+          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-[var(--radius-step8)] bg-[var(--color-surface-muted)] text-[var(--color-text-primary)] border border-[var(--color-border-default)] text-[10.5px] font-bold shadow-[var(--shadow-3)]">
+            <Zap className="w-3 h-3 text-[var(--color-accent)]" aria-hidden="true" />
+            <span>100% Free</span>
+          </span>
+        </div>
 
         <h1 className="text-2xl sm:text-4xl font-extrabold text-[var(--color-text-primary)] tracking-tight">
           Smart ID Card Scanner &amp; Print
@@ -390,25 +404,29 @@ export function SmartIdScannerPage() {
           Licence scans on calibrated A4 or 4×6 print sheets — 100% private in your browser.
         </p>
 
-        <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11.5px] font-semibold text-[var(--color-text-secondary)]">
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
-            100% In-Browser Private
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <CreditCard className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
-            CR80 (85.6 × 54 mm) Calibrated
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
-            300 DPI Print Ready
-          </span>
+        <div className="pt-1 flex justify-center">
+          <div className="inline-flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 px-4 py-1.5 rounded-[var(--radius-step8)] bg-[var(--color-surface-muted)] border border-[var(--color-border-default)] shadow-[var(--shadow-3)] text-[11px] font-semibold text-[var(--color-text-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+              100% Client-Side Safe
+            </span>
+            <span className="text-[var(--color-border-strong)]" aria-hidden="true">•</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+              True 300 DPI Output
+            </span>
+            <span className="text-[var(--color-border-strong)]" aria-hidden="true">•</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+              Epson &amp; Canon Calibrated
+            </span>
+          </div>
         </div>
 
-        <div className="flex justify-end max-w-[1200px] mx-auto pt-1">
+        <div className="flex justify-end max-w-[1250px] mx-auto pt-1">
           <a
             href="#how-to-use"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius-step8)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] active:scale-[0.98] text-[var(--color-on-accent)] text-[11.5px] font-bold shadow-[var(--shadow-2)] transition-all duration-[var(--motion-fast)]"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[var(--radius-step8)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] active:scale-[0.98] text-[var(--color-on-accent)] text-[11.5px] font-bold shadow-[var(--shadow-2)] transition-all duration-[var(--motion-fast)]"
           >
             <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
             <span>How to Use</span>
