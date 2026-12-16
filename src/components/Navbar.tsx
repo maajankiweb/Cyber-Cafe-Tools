@@ -46,7 +46,6 @@ export function Navbar() {
   const isGovAllSiteActive = pathname === "/gov-all-site";
   const isPaymentQrActive = pathname === "/payment-qr";
   const isAboutActive = pathname === "/about";
-  const isContactActive = pathname === "/contact";
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -230,16 +229,6 @@ export function Navbar() {
             >
               About Us
             </Link>
-            <Link
-              href="/contact"
-              className={`whitespace-nowrap transition-colors ${
-                isContactActive
-                  ? "text-[#047857] font-semibold"
-                  : "hover:text-[#047857]"
-              }`}
-            >
-              Contact
-            </Link>
           </nav>
 
           {/* Right: Actions */}
@@ -313,15 +302,6 @@ export function Navbar() {
               }`}
             >
               About Us
-            </Link>
-            <Link
-              href="/contact"
-              onClick={() => setMobileOpen(false)}
-              className={`block py-1.5 px-2.5 rounded-lg ${
-                isContactActive ? "bg-[#ECFDF5] text-[#059669] font-semibold" : "text-[#64748B]"
-              }`}
-            >
-              Contact Support
             </Link>
           </div>
         )}
