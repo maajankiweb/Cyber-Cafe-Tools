@@ -514,11 +514,11 @@ const BASE_TOOL_PAGE_CONTENT: Record<string, ToolPageCustomContent> = {
       "Engineered for speed, mathematical accuracy, and maximum print shop reliability.",
     aboutIntroHeading: "Studio-Quality Passport Sheets in 2 Seconds",
     aboutIntroBody:
-      "Whether a customer needs 8 copies on a 4×6 glossy sheet or 32 copies on an A4 page for passports, visas, or college admissions, Passport Size Photo Maker arranges exact 35×45 mm photos with optional cut borders and name/date stamps at 300 DPI.",
+      "Whether a customer needs 8 copies on a 4×6 glossy sheet or 30 copies on an A4 page for passports, visas, or college admissions, Passport Size Photo Maker arranges exact 35×45 mm photos with optional cut borders and name/date stamps at 300 DPI.",
     advantagesHeading: "Why Operators Choose This Passport Photo Maker",
     advantages: [
       "Exact 35×45 mm Indian standard plus PAN (25×35 mm) & Visa (2×2 inch) presets",
-      "Instant 4×6 (6, 8, 12 photos) and A4 (up to 35 photos) sheet layouts",
+      "Instant 4×6 (up to 8 photos) and A4 (up to 30 photos) sheet layouts",
       "Optional Name & Date Stamp for SSC / UPSC / BPSC exam forms",
       "Drag & drop, multi-photo device upload, and Ctrl+V paste support",
       "100% local processing — customer portraits never leave your PC",
@@ -593,7 +593,7 @@ const BASE_TOOL_PAGE_CONTENT: Record<string, ToolPageCustomContent> = {
       },
       {
         q: "Is there a limit to the number of photos I can create?",
-        a: "No. You can arrange up to 12 photos on 4×6 or 35 photos on A4 with unlimited daily usage.",
+        a: "No. You can arrange up to 8 photos on 4×6 or 30 photos on A4 (5 columns × 6 rows of exact 35×45 mm photos) with unlimited daily usage.",
       },
       {
         q: "Do I need to create an account to use this tool?",
@@ -1648,7 +1648,7 @@ const BASE_TOOL_PAGE_CONTENT: Record<string, ToolPageCustomContent> = {
       "Studio-grade supersampled passport photo maker for Indian, US, UK, Schengen, and exam portraits.",
     aboutIntroHeading: "Commercial Studio Sharpness in Your Browser",
     aboutIntroBody:
-      "Passport Size Photo Maker HD processes portraits with crisp facial alignment, background cleanup, and exact 3.5 × 4.5 cm (India) or 2 × 2 inch (US/Visa) presets, tiling 6, 8, 12, or 30 copies onto 4×6 or A4 glossy sheets.",
+      "Passport Size Photo Maker HD processes portraits with crisp facial alignment, background cleanup, and exact 3.5 × 4.5 cm (India) or 2 × 2 inch (US/Visa) presets, tiling up to 8 copies on 4×6 or up to 30 copies on A4 glossy sheets.",
     advantagesHeading: "HD Studio Advantages",
     advantages: [
       "Exact Indian Passport (35×45 mm), PAN Card (25×35 mm), and US Visa (51×51 mm) presets.",
@@ -1659,7 +1659,7 @@ const BASE_TOOL_PAGE_CONTENT: Record<string, ToolPageCustomContent> = {
     tableHeading: "Passport Size Presets",
     tableHeaders: ["Country / Form", "Exact Size", "4×6 Sheet Capacity"],
     tableRows: [
-      { col1: "India Passport / SSC", col2: "35 × 45 mm", col3: "8 or 12 Photos" },
+      { col1: "India Passport / SSC", col2: "35 × 45 mm", col3: "8 on 4×6 / 30 on A4" },
       { col1: "PAN Card (UTIITSL/NSDL)", col2: "25 × 35 mm", col3: "12+ Photos" },
       { col1: "US Visa / OCI", col2: "51 × 51 mm (2×2 in)", col3: "6 Photos" },
     ],
@@ -1712,7 +1712,7 @@ const BASE_TOOL_PAGE_CONTENT: Record<string, ToolPageCustomContent> = {
       "Rapid passport photo sheet generator built for busy Cyber Cafe counters.",
     aboutIntroHeading: "Under-30-Second Passport Photo Printing",
     aboutIntroBody:
-      "When customers are waiting in line for urgent passport or exam form photos, speed matters. Fast Passport Photo lets you upload a portrait, pick 6, 8, or 12 copies on 4×6 or A4, and hit print in under 30 seconds.",
+      "When customers are waiting in line for urgent passport or exam form photos, speed matters. Fast Passport Photo lets you upload a portrait, pick up to 8 copies on 4×6 or up to 30 on A4, and hit print in under 30 seconds.",
     advantagesHeading: "Speed & Accuracy Features",
     advantages: [
       "Instant presets for 35×45 mm (Indian Passport) and 2×2 inch (Visa).",

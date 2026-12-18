@@ -7,7 +7,6 @@ import {
   Copy,
   Check,
   RotateCcw,
-  Sparkles,
   Maximize2,
   Minimize2,
   Phone,
@@ -97,10 +96,10 @@ const APP_BADGES = [
 ];
 
 export function PaymentQrWorkspace() {
-  const [vpa, setVpa] = useState("mycafeshop@okaxis");
-  const [payeeName, setPayeeName] = useState("Digital Print & Cyber Cafe");
+  const [vpa, setVpa] = useState("");
+  const [payeeName, setPayeeName] = useState("");
   const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("Counter Payment");
+  const [note, setNote] = useState("");
 
   const [template, setTemplate] = useState<TemplateId>("standee");
   const [layoutFormat, setLayoutFormat] = useState("Shop Counter Standee (Table Tent 4×6 / A5)");
@@ -117,8 +116,8 @@ export function PaymentQrWorkspace() {
 
   const [topBanner, setTopBanner] = useState("ACCEPT PAYMENTS HERE");
   const [subtitleText, setSubtitleText] = useState("Scan & Pay with Any UPI App");
-  const [vleId, setVleId] = useState("VLE ID: CSC-98234");
-  const [shopContact, setShopContact] = useState("+91 98765 43210");
+  const [vleId, setVleId] = useState("");
+  const [shopContact, setShopContact] = useState("");
   const [showVerifiedTag, setShowVerifiedTag] = useState(true);
   const [showAppsStrip, setShowAppsStrip] = useState(true);
   const [showThankYouFooter, setShowThankYouFooter] = useState(true);
@@ -141,7 +140,7 @@ export function PaymentQrWorkspace() {
       : ""
     : "";
   const validationError = !isValidVpa
-    ? "Enter a valid UPI ID (e.g. mycafeshop@okaxis) — the QR is not generated from sample data."
+    ? "Enter your own valid UPI ID (e.g. yourshop@okaxis) — no QR is generated until you enter it."
     : !payeeName.trim()
     ? "Enter the payee / shop name."
     : amountError;
@@ -187,21 +186,18 @@ export function PaymentQrWorkspace() {
   }, [upiUri, exportRes, quietMargin, errorLevel, activeTheme.qrHex, validationError]);
 
   const appendHandle = (handle: string) => {
-    const prefix = vpa.split("@")[0] || "mycafeshop";
-    setVpa(`${prefix}${handle}`);
-  };
-
-  const applySample = () => {
-    setVpa("mycafeshop@okaxis");
-    setPayeeName("Digital Print & Cyber Cafe");
-    setAmount("");
-    setNote("Counter Payment");
-    setVleId("VLE ID: CSC-98234");
-    setShopContact("+91 98765 43210");
+    const prefix = vpa.split("@")[0].trim();
+    if (prefix) setVpa(`${prefix}${handle}`);
   };
 
   const resetAll = () => {
-    applySample();
+    setVpa("");
+    setPayeeName("");
+    setAmount("");
+    setNote("");
+    setVleId("");
+    setShopContact("");
+    setFormError("");
     setTemplate("standee");
     setTheme("emerald");
     setPreviewTab("standee");
@@ -509,13 +505,6 @@ export function PaymentQrWorkspace() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={applySample}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[rgb(217,119,6)] hover:underline"
-                  >
-                    <Sparkles className="h-3 w-3" /> Sample
-                  </button>
-                  <button
-                    type="button"
                     onClick={resetAll}
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-accent)] hover:underline"
                   >
@@ -538,6 +527,7 @@ export function PaymentQrWorkspace() {
                 <input
                   type="text"
                   value={vpa}
+                  placeholder="e.g. yourshop@okaxis"
                   onChange={(e) => setVpa(e.target.value)}
                   className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-3 py-2 text-xs text-[var(--color-text-primary)]"
                 />
@@ -563,6 +553,7 @@ export function PaymentQrWorkspace() {
                 <input
                   type="text"
                   value={payeeName}
+                  placeholder="e.g. Sharma Cyber Cafe"
                   onChange={(e) => setPayeeName(e.target.value)}
                   className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-3 py-2 text-xs text-[var(--color-text-primary)]"
                 />
@@ -590,6 +581,7 @@ export function PaymentQrWorkspace() {
                   <input
                     type="text"
                     value={note}
+                    placeholder="e.g. Counter Payment"
                     onChange={(e) => setNote(e.target.value)}
                     className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-3 py-2 text-xs"
                   />
@@ -905,6 +897,7 @@ export function PaymentQrWorkspace() {
                   <input
                     type="text"
                     value={vleId}
+                    placeholder="Optional — e.g. VLE ID: CSC-12345"
                     onChange={(e) => setVleId(e.target.value)}
                     className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-2.5 py-1.5 text-xs"
                   />
@@ -916,6 +909,7 @@ export function PaymentQrWorkspace() {
                   <input
                     type="text"
                     value={shopContact}
+                    placeholder="Optional — e.g. +91 98765 43210"
                     onChange={(e) => setShopContact(e.target.value)}
                     className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-2.5 py-1.5 text-xs"
                   />
@@ -973,21 +967,24 @@ export function PaymentQrWorkspace() {
               <button
                 type="button"
                 onClick={downloadPng}
-                className="rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] py-1.5 text-xs font-bold text-[var(--color-text-primary)]"
+                disabled={Boolean(validationError)}
+                className="disabled:opacity-50 disabled:pointer-events-none rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] py-1.5 text-xs font-bold text-[var(--color-text-primary)]"
               >
                 🖼️ PNG
               </button>
               <button
                 type="button"
                 onClick={() => exportPdf(false)}
-                className="rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] py-1.5 text-xs font-bold text-[var(--color-text-primary)]"
+                disabled={Boolean(validationError)}
+                className="disabled:opacity-50 disabled:pointer-events-none rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] py-1.5 text-xs font-bold text-[var(--color-text-primary)]"
               >
                 📄 PDF
               </button>
               <button
                 type="button"
                 onClick={() => exportPdf(true)}
-                className="rounded-[var(--radius-md)] bg-[var(--color-accent-bright)] hover:bg-[var(--color-accent-hover)] py-1.5 text-xs font-bold text-[var(--color-on-accent)] shadow-xs"
+                disabled={Boolean(validationError)}
+                className="disabled:opacity-50 disabled:pointer-events-none rounded-[var(--radius-md)] bg-[var(--color-accent-bright)] hover:bg-[var(--color-accent-hover)] py-1.5 text-xs font-bold text-[var(--color-on-accent)] shadow-xs"
               >
                 🖨️ Print Sheet
               </button>
@@ -996,14 +993,16 @@ export function PaymentQrWorkspace() {
               <button
                 type="button"
                 onClick={downloadQrOnly}
-                className="text-[var(--color-accent)] hover:underline"
+                disabled={Boolean(validationError)}
+                className="text-[var(--color-accent)] hover:underline disabled:opacity-50 disabled:pointer-events-none"
               >
                 💾 QR Only (PNG)
               </button>
               <button
                 type="button"
                 onClick={copyUpiLink}
-                className="text-[var(--color-text-secondary)] hover:underline inline-flex items-center gap-1"
+                disabled={Boolean(validationError)}
+                className="text-[var(--color-text-secondary)] hover:underline disabled:opacity-50 disabled:pointer-events-none inline-flex items-center gap-1"
               >
                 {copiedLink ? <Check className="h-3 w-3 text-[var(--color-accent)]" /> : <Copy className="h-3 w-3" />}
                 {copiedLink ? "Copied Link!" : "Copy UPI Link"}
@@ -1104,7 +1103,7 @@ export function PaymentQrWorkspace() {
                       UPI
                     </span>
                   )}
-                  {centerLogoMode === "custom" && customLogoImg && (
+                  {qrDataUrl && centerLogoMode === "custom" && customLogoImg && (
                     <img
                       src={customLogoImg.src}
                       alt="Center logo"
@@ -1150,7 +1149,7 @@ export function PaymentQrWorkspace() {
                           ⚡ {topBanner}
                         </span>
                         <h3 className="mt-2.5 text-sm font-extrabold text-[var(--color-text-primary)]">
-                          {payeeName}
+                          {payeeName.trim() || "Your Shop Name"}
                         </h3>
                         {shopContact && (
                           <p className="mt-0.5 inline-flex items-center justify-center gap-1 text-[10px] font-semibold text-[var(--color-text-secondary)]">
@@ -1174,7 +1173,12 @@ export function PaymentQrWorkspace() {
                                 style={{ width: `${Math.min(qrSizePx, 190)}px`, height: `${Math.min(qrSizePx, 190)}px` }} className="block rounded"
                               />
                             )}
-                            {centerLogoMode === "upi" && (
+                            {!qrDataUrl && (
+                              <div style={{ width: `${Math.min(qrSizePx, 190)}px`, height: `${Math.min(qrSizePx, 190)}px` }} className="flex items-center justify-center rounded border-2 border-dashed border-[var(--color-border-strong)] px-4 text-center text-[11px] font-semibold text-[var(--color-text-muted)]">
+                                Enter your UPI ID and shop name — your QR will appear here
+                              </div>
+                            )}
+                            {qrDataUrl && centerLogoMode === "upi" && (
                               <span className="absolute flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[9px] font-black text-[var(--color-text-primary)] shadow-xs">
                                 UPI
                               </span>
@@ -1191,7 +1195,7 @@ export function PaymentQrWorkspace() {
                           )}
                         </div>
                         <div className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-2 py-1.5 text-[10px] font-bold text-[var(--color-text-primary)]">
-                          UPI ID: {vpa}
+                          UPI ID: {vpa.trim() || "your UPI ID will appear here"}
                         </div>
                         {showAppsStrip && (
                           <div className="mt-2.5 space-y-1">
@@ -1242,7 +1246,7 @@ export function PaymentQrWorkspace() {
                   </span>
 
                   <h3 className="mt-3 text-base font-extrabold text-[var(--color-text-primary)]">
-                    {payeeName}
+                    {payeeName.trim() || "Your Shop Name"}
                   </h3>
                   {shopContact && (
                     <p className="mt-0.5 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-[var(--color-text-secondary)]">
@@ -1269,7 +1273,12 @@ export function PaymentQrWorkspace() {
                           className="block rounded-md"
                         />
                       )}
-                      {centerLogoMode === "upi" && (
+                      {!qrDataUrl && (
+                        <div style={{ width: `${qrSizePx}px`, height: `${qrSizePx}px` }} className="flex items-center justify-center rounded-md border-2 border-dashed border-[var(--color-border-strong)] px-4 text-center text-[11px] font-semibold text-[var(--color-text-muted)]">
+                          Enter your UPI ID and shop name — your QR will appear here
+                        </div>
+                      )}
+                      {qrDataUrl && centerLogoMode === "upi" && (
                         <span className="absolute flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] text-[11px] font-black text-[var(--color-text-primary)] shadow-xs">
                           UPI
                         </span>
@@ -1296,7 +1305,7 @@ export function PaymentQrWorkspace() {
 
                   {/* VPA Pill */}
                   <div className="mt-3 rounded-[var(--radius-lg)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-3 py-2 text-[11.5px] font-bold text-[var(--color-text-primary)]">
-                    UPI ID: {vpa}
+                    UPI ID: {vpa.trim() || "your UPI ID will appear here"}
                   </div>
 
                   {amount.trim() && Number(amount) > 0 && (
@@ -1342,27 +1351,31 @@ export function PaymentQrWorkspace() {
           {/* Bottom Export Strip */}
           <div className="border-t border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-4 py-3 space-y-2.5">
             <p className="truncate text-[11px] font-mono text-[var(--color-text-muted)]">
-              <span className="text-[var(--color-accent-bright)]">●</span> {upiUri}
+              <span className="text-[var(--color-accent-bright)]">●</span>{" "}
+              {validationError ? "Enter your UPI ID and shop name — your payment link will appear here." : upiUri}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => exportPdf(true)}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-accent-bright)] hover:bg-[var(--color-accent-hover)] px-4 py-2 text-xs font-bold text-[var(--color-on-accent)] shadow-xs"
+                disabled={Boolean(validationError)}
+                className="disabled:opacity-50 disabled:pointer-events-none inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-accent-bright)] hover:bg-[var(--color-accent-hover)] px-4 py-2 text-xs font-bold text-[var(--color-on-accent)] shadow-xs"
               >
                 <Printer className="h-4 w-4" /> Print Standee
               </button>
               <button
                 type="button"
                 onClick={() => exportPdf(false)}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-text-primary)] px-4 py-2 text-xs font-bold text-[var(--color-on-accent)]"
+                disabled={Boolean(validationError)}
+                className="disabled:opacity-50 disabled:pointer-events-none inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-text-primary)] px-4 py-2 text-xs font-bold text-[var(--color-on-accent)]"
               >
                 <Download className="h-4 w-4" /> Download PDF
               </button>
               <button
                 type="button"
                 onClick={downloadPng}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-4 py-2 text-xs font-bold text-[var(--color-text-primary)]"
+                disabled={Boolean(validationError)}
+                className="disabled:opacity-50 disabled:pointer-events-none inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-4 py-2 text-xs font-bold text-[var(--color-text-primary)]"
               >
                 Download PNG
               </button>

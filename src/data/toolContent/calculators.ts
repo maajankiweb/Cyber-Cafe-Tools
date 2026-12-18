@@ -232,19 +232,19 @@ export const CALCULATORS_CONTENT: Record<string, ToolPageCustomContent> = {
     badgeLabel: "Calculators",
     h1: "GST Calculator — Add or Remove GST with CGST & SGST Split",
     subtitle:
-      "Calculate GST on any bill at 0%, 5%, 12%, 18%, 28% or 40%. Add GST to a base price (exclusive) or remove GST from a tax-inclusive MRP, with the CGST and SGST halves shown separately for your invoice.",
+      "Calculate GST on any bill at the current slabs — 0%, 3% (gold/silver/jewellery), 5%, 18% or 40%. Add GST to a base price (exclusive) or remove GST from a tax-inclusive MRP, with the CGST and SGST halves shown separately for your invoice.",
     trustPills: ["Free, No Sign-Up", "CGST + SGST Split", "Bill Amounts Stay Private"],
-    workspaceTabs: ["Add GST (Exclusive)", "Remove GST (Inclusive)", "0 / 5 / 12 / 18 / 28 / 40% Slabs", "CGST & SGST Split"],
+    workspaceTabs: ["Add GST (Exclusive)", "Remove GST (Inclusive)", "0 / 3 / 5 / 18 / 40% Slabs", "CGST & SGST Split"],
     aboutTitle: "About the GST Calculator",
     aboutSubtitle: "Bill me GST kitna laga — split it correctly before you print the invoice.",
     aboutIntroHeading: "GST Inclusive and Exclusive, Both Handled",
     aboutIntroBody:
-      "Shopkeepers and cafe operators deal with two kinds of prices: a base price where GST is added on top, and an MRP where GST is already included. This calculator handles both. In Add GST (Exclusive) mode, a ₹1,000 service at 18% GST gives ₹180 tax — ₹90 CGST plus ₹90 SGST — and a total bill of ₹1,180. In Remove GST (Inclusive) mode, a ₹1,000 MRP at 18% is split back into a net amount of ₹847.46 and GST of ₹152.54. Choose the slab (0, 5, 12, 18, 28 or 40 percent) and the mode, and all four figures update instantly.",
+      "Shopkeepers and cafe operators deal with two kinds of prices: a base price where GST is added on top, and an MRP where GST is already included. This calculator handles both. In Add GST (Exclusive) mode, a ₹1,000 service at 18% GST gives ₹180 tax — ₹90 CGST plus ₹90 SGST — and a total bill of ₹1,180. In Remove GST (Inclusive) mode, a ₹1,000 MRP at 18% is split back into a net amount of ₹847.46 and GST of ₹152.54. Choose the slab (0, 3, 5, 18 or 40 percent — the structure effective 22 September 2025, when the old 12% and 28% slabs were removed) and the mode, and all four figures update instantly.",
     advantagesHeading: "What Makes Billing Easier",
     advantages: [
       "Both modes: add GST on base price, or extract GST from an inclusive MRP",
       "CGST and SGST halves shown separately, ready for invoice columns",
-      "Slabs 0%, 5%, 12%, 18%, 28% and 40% in one dropdown",
+      "Current slabs 0%, 3% (gold/silver/jewellery), 5%, 18% and 40% in one dropdown",
       "Net amount, tax and total shown together — no back-calculation by hand",
       "Two-decimal rupee figures that match invoice rounding",
     ],
@@ -254,7 +254,7 @@ export const CALCULATORS_CONTENT: Record<string, ToolPageCustomContent> = {
       { col1: "Add GST (Exclusive)", col2: "₹1,000 base price", col3: "GST ₹180 (CGST ₹90 + SGST ₹90), Total ₹1,180" },
       { col1: "Remove GST (Inclusive)", col2: "₹1,000 MRP including GST", col3: "Net ₹847.46, GST ₹152.54 (₹76.27 + ₹76.27)" },
       { col1: "Add GST at 5%", col2: "₹1,000 base price", col3: "GST ₹50, Total ₹1,050" },
-      { col1: "Add GST at 28%", col2: "₹1,000 base price", col3: "GST ₹280, Total ₹1,280" },
+      { col1: "Add GST at 40% (de-merit)", col2: "₹1,000 base price", col3: "GST ₹400, Total ₹1,400" },
     ],
     tipText:
       "CGST + SGST is the intra-state (within one state) split. For an inter-state sale, IGST applies instead — the total tax amount stays the same, only the head changes on the invoice.",
@@ -288,7 +288,7 @@ export const CALCULATORS_CONTENT: Record<string, ToolPageCustomContent> = {
           {
             subHeading: "Common Problems & Solutions",
             paragraphs: [
-              "The slab list covers 0, 5, 12, 18, 28 and 40 percent; if your item has a special or composition rate outside that list, calculate it separately. If the total differs by a paisa from accounting software, it is rounding — both round to two decimals but at different stages.",
+              "The slab list covers the current 0, 3, 5, 18 and 40 percent rates; the old 12% and 28% slabs applied only before 22 September 2025, so use them only when checking old invoices. If your item has a special or composition rate outside that list, calculate it separately. If the total differs by a paisa from accounting software, it is rounding — both round to two decimals but at different stages.",
             ],
           },
         ],
@@ -316,14 +316,14 @@ export const CALCULATORS_CONTENT: Record<string, ToolPageCustomContent> = {
     howToSubtitle: "Amount, slab and mode — three choices, instant split.",
     steps: [
       { step: "Step 1", title: "Enter the amount", desc: "Type the base price or the MRP, for example ₹1,000." },
-      { step: "Step 2", title: "Choose the GST slab", desc: "Pick 0%, 5%, 12%, 18%, 28% or 40% as applicable to your item or service." },
+      { step: "Step 2", title: "Choose the GST slab", desc: "Pick 0%, 3%, 5%, 18% or 40% as applicable to your item or service." },
       { step: "Step 3", title: "Select the mode", desc: "Add GST if tax goes on top; Remove GST if the price already includes tax." },
       { step: "Step 4", title: "Copy the four figures", desc: "Net amount, CGST, SGST and total are ready for your invoice." },
     ],
     howToProTip:
       "Pro tip: always confirm whether a supplier's quoted price is inclusive or exclusive before comparing — on ₹1,000 at 18%, the difference is ₹152.54 versus ₹180 of tax.",
     specs: [
-      { label: "SLABS", value: "0%, 5%, 12%, 18%, 28%, 40%", badge: "Standard Rates" },
+      { label: "SLABS", value: "0%, 3%, 5%, 18%, 40%", badge: "From 22 Sep 2025" },
       { label: "MODES", value: "Exclusive (add) + Inclusive (remove)", badge: "2 Modes" },
       { label: "SPLIT SHOWN", value: "CGST half + SGST half", badge: "Invoice-Ready" },
       { label: "ROUNDING", value: "Two decimal places (paise)", badge: "Exact" },
@@ -334,7 +334,7 @@ export const CALCULATORS_CONTENT: Record<string, ToolPageCustomContent> = {
       { q: "What is the difference between GST inclusive and exclusive?", a: "Exclusive means GST is added on top of the price. Inclusive means the price already contains GST, and the tool extracts the net amount and tax from it." },
       { q: "Why are CGST and SGST shown separately?", a: "For sales within the same state, GST is split equally between the Centre (CGST) and the State (SGST), and invoices must show both halves." },
       { q: "Can I calculate IGST for inter-state sales?", a: "The total tax amount is the same as CGST + SGST combined, so use the sum as IGST on an inter-state invoice." },
-      { q: "Which GST slab should I choose?", a: "It depends on your goods or service classification (HSN/SAC). This tool offers 0, 5, 12, 18, 28 and 40 percent; confirm your slab from the official GST rate list or your CA." },
+      { q: "Which GST slab should I choose?", a: "It depends on your goods or service classification (HSN/SAC). Since 22 September 2025 the structure is 5% merit, 18% standard and 40% de-merit (plus 0% exempt and 3% for gold/silver/jewellery); the old 12% and 28% slabs no longer apply to new bills. This tool offers 0, 3, 5, 18 and 40 percent; confirm your slab from the official GST rate list or your CA." },
       { q: "Are my bill amounts uploaded anywhere?", a: "No. Everything is calculated in your browser; nothing is sent to a server." },
     ],
     relatedSlugs: ["invoice-generator", "percentage-calculator", "discount-profit-loss-calculator", "cash-receipt-generator"],
