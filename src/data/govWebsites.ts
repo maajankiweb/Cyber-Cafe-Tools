@@ -753,7 +753,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
     url: "https://epds.biharportal.com/",
     category: "Ration Card & Food Department",
     categoryId: "ration-food",
-    description: "All Bihar Ration Card RCMS, apply, status, e-KYC & download links hub.",
+    description: "Non-government ration-card links hub — verify each destination domain before entering any details.",
     isFavorite: false,
   },
   {
@@ -1487,33 +1487,33 @@ export const GOV_WEBSITES: GovWebsite[] = [
 
 export const GOV_CATEGORY_SEARCH_ALIASES: Record<GovCategoryId, string> = {
   "jobs-recruitment":
-    "naukri bharti vacancy sarkari job form recruitment apply",
+    "naukri naukari bharti vacancy sarkari job form recruitment apply नौकरी भर्ती सरकारी",
   "admit-results-exams":
-    "parinam result admit card pravesh patra exam form marksheet",
+    "parinam result admit card pravesh patra exam form marksheet परिणाम प्रवेश पत्र परीक्षा",
   "aadhaar-pan-identity":
-    "pehchan patra id card document kyc",
+    "pehchan patra id card document kyc पहचान आधार पैन",
   "bihar-rtps-certificates":
-    "praman patra certificate rtps service plus bihar",
+    "praman patra certificate rtps service plus bihar प्रमाण पत्र",
   "bihar-land-registry":
-    "jamin zameen bhumi khata khesra khasra jamabandi rasid lagan naksha registry",
+    "jamin zameen bhumi khata khesra khasra jamabandi rasid lagan naksha registry जमीन खाता खेसरा जमाबंदी रसीद",
   "ration-food":
-    "rashan rasan ration card khadya anaj dealer ekyc rcms",
+    "rashan rasan ration card khadya anaj dealer ekyc rcms राशन कार्ड अनाज",
   "scholarship-education":
-    "chhatravritti scholarship padhai school college university",
+    "chhatravritti scholarship padhai school college university छात्रवृत्ति पढ़ाई",
   "pension-schemes":
-    "yojana scheme sahayata labh",
+    "yojana scheme sahayata labh योजना",
   "driving-transport":
-    "gadi bike car vahan yatra ticket",
+    "gadi bike car vahan yatra ticket driving licence license गाड़ी वाहन टिकट",
   "banking-pf-gst":
-    "paisa bank khata tax business",
+    "paisa bank khata tax business pf gst पैसा बैंक",
   "electricity-bills":
-    "bill payment recharge",
+    "bijli bijlee light bill payment recharge gas cylinder बिजली बिल गैस",
   "csc-digital":
     "csc vle kendra digital seva",
   "complaints-rti-other":
-    "shikayat complaint madad",
+    "shikayat complaint madad शिकायत",
   "all-gov-directory":
-    "sarkari website list directory",
+    "sarkari website list directory सरकारी वेबसाइट",
 };
 
 export const GOV_SITE_SEARCH_ALIASES: Record<string, string> = {
@@ -1528,7 +1528,7 @@ export const GOV_SITE_SEARCH_ALIASES: Record<string, string> = {
   "exam-bihar-ofss": "11th inter admission college",
   // Identity
   "id-uidai": "aadhar adhaar",
-  "id-myaadhaar": "aadhar adhaar pvc download address sudhar",
+  "id-myaadhaar": "aadhar adhaar pvc download address sudhar आधार डाउनलोड",
   "id-pan-protean": "pancard pan card nsdl",
   "id-pan-utiitsl": "pancard pan card uti",
   "id-incometax": "itr tax epan link aadhar",
@@ -1536,10 +1536,10 @@ export const GOV_SITE_SEARCH_ALIASES: Record<string, string> = {
   "id-voter": "matdata chunav epic voter card",
   "id-crsorgi": "janam mrityu birth death praman patra",
   // Bihar RTPS
-  "rtps-serviceplus": "jati aay niwas awasiya ews ncl praman patra tatkal",
-  "rtps-caste-cert": "jati jaati caste praman patra",
-  "rtps-income-cert": "aay amdani income praman patra",
-  "rtps-residential-cert": "niwas niwasya awasiya domicile residence praman patra",
+  "rtps-serviceplus": "jati aay niwas awasiya ews ncl praman patra tatkal जाति आय निवास प्रमाण",
+  "rtps-caste-cert": "jati jaati caste praman patra जाति",
+  "rtps-income-cert": "aay amdani income praman patra आय",
+  "rtps-residential-cert": "niwas niwasya awasiya domicile residence praman patra निवास आवासीय",
   "rtps-ews-cert": "ews garib savarna praman patra",
   "rtps-ncl-cert": "ncl obc ebc pichhda praman patra",
   // Bihar Land
@@ -1551,7 +1551,7 @@ export const GOV_SITE_SEARCH_ALIASES: Record<string, string> = {
   "land-revenue-payment": "rasid lagan bhu lagan tax",
   "land-nibandhan": "registry kewala jamin likhai stamp",
   // Ration
-  "food-bihar-epds": "rashan rasan smart pds rcms list ekyc",
+  "food-bihar-epds": "rashan rasan smart pds rcms list ekyc राशन सूची",
   "food-ration-services": "rashan rasan naya ration card sudhar",
   "food-aepds-bihar": "rashan rasan ekyc dealer epos",
   "food-epds-legacy": "rashan rasan epds old rcms",
@@ -1562,7 +1562,7 @@ export const GOV_SITE_SEARCH_ALIASES: Record<string, string> = {
   "edu-medhasoft": "protsahan kanya utthan 10th 12th 10000 25000",
   "edu-bscc": "student credit card kyp bhatta 4 lakh loan",
   // Pension & Schemes
-  "scheme-sspmis": "pension vriddhjan bridhajan budhapa vidhwa widow viklang divyang",
+  "scheme-sspmis": "pension vriddhjan bridhajan budhapa vidhwa widow viklang divyang पेंशन वृद्धजन विधवा",
   "scheme-bihar-pension-info": "pension vriddhjan budhapa",
   "scheme-nsap": "pension vriddhjan budhapa",
   "scheme-pmkisan": "kisan kheti samman nidhi 2000 ekyc",
@@ -1585,8 +1585,8 @@ export const GOV_SITE_SEARCH_ALIASES: Record<string, string> = {
   "fin-udyam": "msme business udyog certificate",
   "fin-jeevan-pramaan": "pension life certificate",
   // Electricity & Gas
-  "util-nbpdcl": "bijli electricity light bill north bihar",
-  "util-sbpdcl": "bijli electricity light bill south bihar",
+  "util-nbpdcl": "bijli bijlee electricity light bill north bihar बिजली बिल",
+  "util-sbpdcl": "bijli bijlee electricity light bill south bihar बिजली बिल",
   "util-bsphcl": "bijli electricity bihar",
   "util-npci": "upi bbps bijli bill",
   "util-indianoil": "gas cylinder lpg indane",
@@ -1601,16 +1601,19 @@ export const GOV_SITE_SEARCH_ALIASES: Record<string, string> = {
 };
 
 export function matchesGovSearch(
-  item: Pick<GovWebsite, "id" | "name" | "description" | "category" | "categoryId">,
+  item: Pick<GovWebsite, "id" | "name" | "description" | "category" | "categoryId"> &
+    Partial<Pick<GovWebsite, "url">>,
   rawQuery: string
 ): boolean {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
 
   const haystack = [
+    item.id,
     item.name,
     item.description,
     item.category,
+    item.url ?? "",
     GOV_CATEGORY_SEARCH_ALIASES[item.categoryId] ?? "",
     GOV_SITE_SEARCH_ALIASES[item.id] ?? "",
   ]
@@ -1640,6 +1643,81 @@ export function getGovScope(
   }
   return "central";
 }
+
+
+/**
+ * Domain trust labelling. A .gov.in/.nic.in/.ac.in host is a government
+ * website. Some legitimate official bodies (IBPS, SBI, RBI, IRCTC, state
+ * boards/PSUs, PAN agencies, LPG companies...) run their official sites on
+ * other domains; those are labelled "Official body" so they are never
+ * presented as government portals. Anything else is flagged for domain
+ * verification instead of being called official.
+ */
+export type PortalDomainKind = "gov" | "official-body" | "verify";
+
+const OFFICIAL_BODY_DOMAINS = [
+  "ibps.in",
+  "sbi.co.in",
+  "biharboardonline.com",
+  "biharboardonline.org",
+  "ofssbihar.net",
+  "protean-tinpan.com",
+  "utiitsl.com",
+  "skillmissionbihar.org",
+  "aicte-india.org",
+  "irctc.co.in",
+  "nsdl.co.in",
+  "nsdl.com",
+  "rbi.org.in",
+  "npstrust.org.in",
+  "nbpdcl.co.in",
+  "sbpdcl.co.in",
+  "bsphcl.co.in",
+  "npci.org.in",
+  "iocl.com",
+  "indianoil.in",
+  "ebharatgas.com",
+  "myhpgas.in",
+  "cscacademy.org",
+  "licindia.in",
+  "maandhan.in",
+];
+
+export function getPortalHostname(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+export function getPortalDomainKind(url: string): PortalDomainKind {
+  const host = getPortalHostname(url).toLowerCase();
+  if (!host) return "verify";
+  if (
+    host.endsWith(".gov.in") ||
+    host.endsWith(".nic.in") ||
+    host.endsWith(".ac.in") ||
+    host === "gov.in" ||
+    host === "nic.in"
+  ) {
+    return "gov";
+  }
+  if (
+    OFFICIAL_BODY_DOMAINS.some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    )
+  ) {
+    return "official-body";
+  }
+  return "verify";
+}
+
+export const PORTAL_DOMAIN_KIND_LABEL: Record<PortalDomainKind, string> = {
+  gov: "Govt website",
+  "official-body": "Official body",
+  verify: "Non-gov — verify domain",
+};
 
 export interface RequiredDocChecklist {
   title: string;
@@ -1717,7 +1795,7 @@ export const GOV_REQUIRED_DOCS: Record<string, RequiredDocChecklist> = {
     docs: [
       "Aadhaar Number & Registered Mobile OTP",
       "Valid Address Proof PDF (Electricity Bill / Bank Passbook / Voter ID / Rent Agreement)",
-      "₹50 Online Fee (for Aadhaar PVC Card order)",
+      "Online fee payment for Aadhaar PVC Card order (check the current fee on the UIDAI site)",
     ],
   },
   "id-pan-protean": {

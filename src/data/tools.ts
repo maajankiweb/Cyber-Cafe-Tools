@@ -72,7 +72,7 @@ const BASE_TOOL_CATEGORIES: ToolCategory[] = [
       {
         slug: "smart-id-card-scanner",
         title: "Smart ID Card Scanner",
-        description: "AI document crop, tilt straightening & WhatsApp photo cleanup in 2 sec.",
+        description: "Front/back ID card layout at exact CR80 size for PVC printing from phone photos.",
         categoryId: "essential",
         iconName: "Sparkles",
         iconBg: "#ECFDF5",
@@ -556,7 +556,7 @@ const BASE_TOOL_CATEGORIES: ToolCategory[] = [
       {
         slug: "font-converter",
         title: "Font Converter",
-        description: "Convert legacy font files, text cases, and encodings with real-time preview.",
+        description: "Text case, slug and formatting converter with live preview. For KrutiDev ↔ Unicode use the Hindi converter.",
         categoryId: "creative-studio",
         iconName: "Type",
         iconBg: "#EFF6FF",
@@ -650,19 +650,31 @@ const BASE_TOOL_CATEGORIES: ToolCategory[] = [
   },
 ];
 
+const dedupeBySlug = <T extends { slug: string }>(items: T[]): T[] => {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.slug)) return false;
+    seen.add(item.slug);
+    return true;
+  });
+};
+
 export const TOOL_CATEGORIES: ToolCategory[] = [
   ...BASE_TOOL_CATEGORIES.map((cat) => {
     if (cat.id === "photo-print") {
       const merged = [...cat.tools, ...EXTENDED_IMAGE_TOOLS];
-      return { ...cat, badgeText: `${merged.length} Tools`, tools: merged };
+      const deduped = dedupeBySlug(merged);
+      return { ...cat, badgeText: `${deduped.length} Tools`, tools: deduped };
     }
     if (cat.id === "pdf-converters") {
       const merged = [...cat.tools, ...EXTENDED_PDF_TOOLS];
-      return { ...cat, badgeText: `${merged.length} Tools`, tools: merged };
+      const deduped = dedupeBySlug(merged);
+      return { ...cat, badgeText: `${deduped.length} Tools`, tools: deduped };
     }
     if (cat.id === "creative-studio") {
       const merged = [...cat.tools, ...EXTENDED_DESIGN_TOOLS];
-      return { ...cat, badgeText: `${merged.length} Tools`, tools: merged };
+      const deduped = dedupeBySlug(merged);
+      return { ...cat, badgeText: `${deduped.length} Tools`, tools: deduped };
     }
     return cat;
   }),
@@ -670,7 +682,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
     id: s.id,
     title: s.title,
     badgeText: s.badgeText,
-    tools: s.tools,
+    tools: dedupeBySlug(s.tools),
   })),
 ];
 
@@ -703,8 +715,8 @@ const BASE_HOME_TOOL_SECTIONS: HomeToolSection[] = [
     tools: [
       {
         slug: "smart-id-card-scanner",
-        title: "AI Document Crop",
-        description: "Auto straighten tilted phone photos",
+        title: "ID Card Scanner",
+        description: "Front/back ID layout at exact PVC size",
         iconName: "Sparkles",
         iconBg: "#CCFBF1",
         iconColor: "#0F766E",
@@ -1079,6 +1091,7 @@ const toHomeCard = (t: ToolItem): HomeToolCard => ({
 
 export const HOME_TOOL_SECTIONS: HomeToolSection[] = [
   ...BASE_HOME_TOOL_SECTIONS.map((sec) => {
+    sec = { ...sec, tools: dedupeBySlug(sec.tools) };
     if (sec.id === "photo-print") {
       return { ...sec, tools: [...sec.tools, ...EXTENDED_IMAGE_TOOLS.map(toHomeCard)] };
     }
@@ -1093,7 +1106,7 @@ export const HOME_TOOL_SECTIONS: HomeToolSection[] = [
   ...EXTENDED_HOME_SECTIONS,
 ];
 
-export const ALL_TOOLS: ToolItem[] = TOOL_CATEGORIES.flatMap((c) => c.tools);
+export const ALL_TOOLS: ToolItem[] = dedupeBySlug(TOOL_CATEGORIES.flatMap((c) => c.tools));
 
 export function getToolBySlug(slug: string): ToolItem | undefined {
   return ALL_TOOLS.find((t) => t.slug === slug);

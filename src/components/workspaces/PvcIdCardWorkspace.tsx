@@ -34,34 +34,38 @@ export function PvcIdCardWorkspace({
   const [isRendering, setIsRendering] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const acceptFile = (side: "front" | "back", file: File) => {
+    const validTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!validTypes.includes(file.type)) {
+      setErrorMsg("Unsupported file format. Upload a JPG, PNG, or WEBP image under 15 MB.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setErrorMsg("File exceeds 15 MB. Choose a smaller image.");
+      return;
+    }
+    setErrorMsg(null);
+    const url = URL.createObjectURL(file);
+    if (side === "front") {
+      setFrontSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setFrontName(file.name);
+    } else {
+      setBackSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setBackName(file.name);
+    }
+  };
+
   const onFile =
     (side: "front" | "back") => (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      const validTypes = ["image/jpeg", "image/png", "image/webp"];
-      if (!validTypes.includes(file.type)) {
-        setErrorMsg("Unsupported file format. Upload a JPG, PNG, or WEBP image under 15 MB.");
-        return;
-      }
-      if (file.size > 15 * 1024 * 1024) {
-        setErrorMsg("File exceeds 15 MB. Choose a smaller image.");
-        return;
-      }
-      setErrorMsg(null);
-      const url = URL.createObjectURL(file);
-      if (side === "front") {
-        setFrontSrc((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setFrontName(file.name);
-      } else {
-        setBackSrc((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setBackName(file.name);
-      }
+      e.target.value = "";
+      if (file) acceptFile(side, file);
     };
 
   const clearSide = (side: "front" | "back") => {
@@ -90,20 +94,28 @@ export function PvcIdCardWorkspace({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const rootStyles = getComputedStyle(document.documentElement);
-    const paperColor = rootStyles.getPropertyValue("--color-surface-muted").trim() || "white";
-    const strokeColor = rootStyles.getPropertyValue("--color-border-input").trim() || "gray";
-    const labelColor = rootStyles.getPropertyValue("--color-text-muted").trim() || "gray";
+    const paperColor = "#ffffff";
+    const strokeColor = "#94a3b8";
+    const labelColor = "#475569";
 
-    canvas.width = sheet === "a4" ? 2480 : 1800;
-    canvas.height = sheet === "a4" ? 1754 : 1200;
+    // A4 landscape at 300 DPI = 3508 x 2480. 4x6 portrait = 1200 x 1800,
+    // with the two CR80 cards stacked (side-by-side cannot fit at true size).
+    canvas.width = sheet === "a4" ? 3508 : 1200;
+    canvas.height = sheet === "a4" ? 2480 : 1800;
     ctx.fillStyle = paperColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const cardW = sheet === "a4" ? 1011 : 760;
-    const cardH = sheet === "a4" ? 638 : 480;
-    const y = Math.round((canvas.height - cardH) / 2);
-    const startX = Math.round((canvas.width - (cardW * 2 + 120)) / 2);
+    const cardW = 1011; // 85.6 mm @ 300 DPI
+    const cardH = 638; // 54.0 mm @ 300 DPI
+    const gap = 120;
+    const frontPos =
+      sheet === "a4"
+        ? { x: Math.round((canvas.width - (cardW * 2 + gap)) / 2), y: Math.round((canvas.height - cardH) / 2) }
+        : { x: Math.round((canvas.width - cardW) / 2), y: Math.round((canvas.height - (cardH * 2 + gap)) / 2) };
+    const backPos =
+      sheet === "a4"
+        ? { x: frontPos.x + cardW + gap, y: frontPos.y }
+        : { x: frontPos.x, y: frontPos.y + cardH + gap };
 
     const loadImg = (src: string) =>
       new Promise<HTMLImageElement>((resolve, reject) => {
@@ -124,9 +136,28 @@ export function PvcIdCardWorkspace({
         ]);
         if (cancelled) return;
 
-        const drawSlot = (img: HTMLImageElement | null, x: number, label: string) => {
+        const drawSlot = (
+          img: HTMLImageElement | null,
+          pos: { x: number; y: number },
+          label: string
+        ) => {
           if (!img) return;
-          ctx.drawImage(img, x, y, cardW, cardH);
+          const { x, y } = pos;
+          // Center-crop to CR80 ratio instead of stretching the scan.
+          const targetRatio = cardW / cardH;
+          const srcRatio = img.width / img.height;
+          let sw = img.width;
+          let sh = img.height;
+          let sx = 0;
+          let sy = 0;
+          if (srcRatio > targetRatio) {
+            sw = img.height * targetRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / targetRatio;
+            sy = (img.height - sh) / 2;
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, x, y, cardW, cardH);
           if (showCutMarks) {
             ctx.save();
             ctx.strokeStyle = strokeColor;
@@ -140,8 +171,8 @@ export function PvcIdCardWorkspace({
           }
         };
 
-        drawSlot(fImg, startX, "FRONT (CR80 85.6 × 54 mm)");
-        drawSlot(bImg, startX + cardW + 120, "BACK (CR80 85.6 × 54 mm)");
+        drawSlot(fImg, frontPos, "FRONT (CR80 85.6 × 54 mm)");
+        drawSlot(bImg, backPos, "BACK (CR80 85.6 × 54 mm)");
       } catch {
         if (!cancelled) {
           setErrorMsg("Could not render image. Try uploading another JPG or PNG.");
@@ -159,13 +190,51 @@ export function PvcIdCardWorkspace({
   const download = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const a = document.createElement("a");
-    a.download = `pvc-id-${sheet}-300dpi.png`;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setErrorMsg("Could not create the PNG. Try smaller images.");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.download = `pvc-id-${sheet}-300dpi.png`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  };
+
+  const printSheet = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      const { jsPDF } = await import("jspdf");
+      const isA4 = sheet === "a4";
+      const doc = new jsPDF({
+        orientation: isA4 ? "landscape" : "portrait",
+        unit: "mm",
+        format: isA4 ? "a4" : [101.6, 152.4],
+      });
+      doc.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, isA4 ? 297 : 101.6, isA4 ? 210 : 152.4);
+      doc.autoPrint();
+      const win = window.open(doc.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) setErrorMsg("Print window was blocked. Allow pop-ups, or download the PNG and print at 100% scale.");
+    } catch {
+      setErrorMsg("Could not prepare the print sheet. Download the PNG instead.");
+    }
   };
 
   const hasImage = Boolean(frontSrc || backSrc);
+
+  const srcRef = useRef<{ front: string | null; back: string | null }>({ front: null, back: null });
+  srcRef.current = { front: frontSrc, back: backSrc };
+  useEffect(
+    () => () => {
+      if (srcRef.current.front) URL.revokeObjectURL(srcRef.current.front);
+      if (srcRef.current.back) URL.revokeObjectURL(srcRef.current.back);
+    },
+    []
+  );
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     const items = e.clipboardData?.items;
@@ -173,17 +242,7 @@ export function PvcIdCardWorkspace({
     for (const item of Array.from(items)) {
       if (item.type.startsWith("image/")) {
         const file = item.getAsFile();
-        if (file) {
-          const url = URL.createObjectURL(file);
-          if (!frontSrc) {
-            setFrontSrc(url);
-            setFrontName(file.name || "pasted-front.png");
-          } else {
-            setBackSrc(url);
-            setBackName(file.name || "pasted-back.png");
-          }
-          setErrorMsg(null);
-        }
+        if (file) acceptFile(!frontSrc ? "front" : "back", file);
         break;
       }
     }
@@ -191,21 +250,13 @@ export function PvcIdCardWorkspace({
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const file = e.dataTransfer.files?.[0];
-    if (!file) return;
-    const validTypes = ["image/jpeg", "image/png", "image/webp"];
-    if (!validTypes.includes(file.type)) {
-      setErrorMsg("Unsupported file format. Upload a JPG, PNG, or WEBP image under 15 MB.");
-      return;
-    }
-    setErrorMsg(null);
-    const url = URL.createObjectURL(file);
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length === 0) return;
     if (!frontSrc) {
-      setFrontSrc(url);
-      setFrontName(file.name);
+      acceptFile("front", files[0]);
+      if (files[1]) acceptFile("back", files[1]);
     } else {
-      setBackSrc(url);
-      setBackName(file.name);
+      acceptFile("back", files[0]);
     }
   };
 
@@ -244,11 +295,12 @@ export function PvcIdCardWorkspace({
 
           <div className="space-y-1.5">
             <h2 className="text-[17px] sm:text-[18px] font-extrabold text-[var(--color-text-primary)]">
-              Select or Drop e-Aadhaar PDF or ID Card Scan
+              Select or Drop ID Card Images
             </h2>
             <p className="text-[12px] text-[var(--color-text-secondary)] max-w-xl mx-auto leading-relaxed">
-              Upload your official photo/scan or paste from clipboard (Ctrl+V). Automatically
-              arranges both Front &amp; Back PVC cards at exact 85.6 × 54.0 mm CR-80 scale.
+              Upload front and back photos/scans or paste from clipboard (Ctrl+V). Images are
+              center-cropped and arranged at exact 85.6 × 54.0 mm CR-80 scale. For manual
+              cropping of an e-Aadhaar PDF, use the PVC Auto Crop tool.
             </p>
           </div>
 
@@ -279,10 +331,10 @@ export function PvcIdCardWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
-            <span>✦ 1-Click Front &amp; Back Auto Crop</span>
+            <span>✦ Front &amp; Back CR-80 Layout</span>
             <span>✦ Clipboard Paste (Ctrl+V)</span>
             <span>✦ 300 DPI True Scale Printing</span>
-            <span>✦ Saves 70% A4 Paper</span>
+            <span>✦ Center-Crop, No Stretch</span>
           </div>
         </div>
       </div>
@@ -291,7 +343,12 @@ export function PvcIdCardWorkspace({
 
   // Screenshot 1 (and uploaded state for Screenshot 2): Two-Column Split Workspace
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4"
+      onPaste={handlePaste}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={handleDrop}
+    >
       {errorMsg && (
         <div
           role="alert"
@@ -385,7 +442,7 @@ export function PvcIdCardWorkspace({
               {(
                 [
                   { id: "a4", label: "A4 Landscape" },
-                  { id: "4x6", label: "4×6 Photo" },
+                  { id: "4x6", label: "4×6 Photo (Stacked)" },
                 ] as const
               ).map((opt) => (
                 <button
@@ -483,7 +540,7 @@ export function PvcIdCardWorkspace({
               <button
                 type="button"
                 disabled={!hasImage || isRendering}
-                onClick={() => window.print()}
+                onClick={() => void printSheet()}
                 className="px-4 py-2 rounded-[var(--radius-xs)] bg-[var(--color-text-primary)] hover:bg-[var(--color-text-tertiary)] disabled:opacity-50 disabled:pointer-events-none text-[var(--color-on-accent)] text-[12px] font-bold inline-flex items-center gap-1.5"
               >
                 <Printer className="w-4 h-4" aria-hidden="true" />

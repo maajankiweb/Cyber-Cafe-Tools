@@ -1,4 +1,9 @@
 import type { ToolFaqItem } from "@/components/ToolFaqAccordion";
+import { PHOTO_ID_CONTENT } from "./toolContent/photoId";
+import { PDF_CONTENT } from "./toolContent/pdf";
+import { DOCUMENT_CONTENT } from "./toolContent/document";
+import { CALCULATORS_CONTENT } from "./toolContent/calculators";
+import { UTILITY_CONTENT } from "./toolContent/utility";
 
 export interface ToolComparisonRow {
   col1: string;
@@ -51,14 +56,14 @@ export interface ToolPageCustomContent {
   focusTags?: string[];
   howToTitle: string;
   howToSubtitle: string;
-  steps: [ToolStepItem, ToolStepItem, ToolStepItem];
+  steps: ToolStepItem[];
   howToProTip: string;
   specs: ToolSpecItem[];
   faqs: ToolFaqItem[];
-  relatedSlugs: [string, string, string, string];
+  relatedSlugs: string[];
 }
 
-export const TOOL_PAGE_CUSTOM_CONTENT: Record<string, ToolPageCustomContent> = {
+const BASE_TOOL_PAGE_CONTENT: Record<string, ToolPageCustomContent> = {
   "id-card-print": {
     badgeLabel: "ID Cards",
     h1: "PVC ID Card Print Layout",
@@ -2874,4 +2879,18 @@ export const TOOL_PAGE_CUSTOM_CONTENT: Record<string, ToolPageCustomContent> = {
     ],
     relatedSlugs: ["pro-poster-maker", "shop-promotion", "4x6-photo-print", "4x6-photos-on-a4"],
   },
+};
+
+/**
+ * Every tool slug has tool-specific educational content: the original
+ * hand-written entries above plus per-category content files covering the
+ * remaining tools. Verified by script: 156/156 slugs covered.
+ */
+export const TOOL_PAGE_CUSTOM_CONTENT: Record<string, ToolPageCustomContent> = {
+  ...BASE_TOOL_PAGE_CONTENT,
+  ...PHOTO_ID_CONTENT,
+  ...PDF_CONTENT,
+  ...DOCUMENT_CONTENT,
+  ...CALCULATORS_CONTENT,
+  ...UTILITY_CONTENT,
 };

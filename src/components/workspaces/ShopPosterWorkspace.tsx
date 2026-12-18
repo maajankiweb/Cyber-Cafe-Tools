@@ -121,37 +121,42 @@ export function ShopPosterWorkspace({ mode = "poster" }: { mode?: PosterMode }) 
     ctx.font = "600 26px sans-serif";
     ctx.fillText(subtitle, W / 2, 248, W - 120);
 
+    const bodyTop = hdrH + 60;
+    const bodyBottom = H - 170; // above contact strip
     if (mode === "poster") {
       ctx.textAlign = "left";
       ctx.fillStyle = pal.textRgb;
-      ctx.font = "600 36px sans-serif";
-      const lines = highlights.split("\n");
-      let y = hdrH + 130;
+      const lines = highlights.split("\n").filter((l) => l.trim());
+      const step = lines.length ? Math.min(88, (bodyBottom - bodyTop) / lines.length) : 88;
+      ctx.font = `600 ${Math.max(18, Math.min(36, step * 0.45))}px sans-serif`;
+      let y = bodyTop + step * 0.7;
       lines.forEach((line) => {
         ctx.fillText(line, 90, y, W - 180);
-        y += 88;
+        y += step;
       });
     } else {
-      // Rate table
-      let y = hdrH + 80;
+      // Rate table — row height shrinks so every row stays above the footer.
+      const step = items.length ? Math.min(104, (bodyBottom - bodyTop) / items.length) : 104;
+      const rowH = Math.max(28, step - 14);
+      let y = bodyTop;
       items.forEach((it, idx) => {
         ctx.fillStyle = idx % 2 === 0 ? "rgb(248, 250, 252)" : "rgb(255, 255, 255)";
-        ctx.fillRect(72, y, W - 144, 90);
+        ctx.fillRect(72, y, W - 144, rowH);
         ctx.strokeStyle = "rgb(203, 213, 225)";
         ctx.lineWidth = 2;
-        ctx.strokeRect(72, y, W - 144, 90);
+        ctx.strokeRect(72, y, W - 144, rowH);
 
         ctx.textAlign = "left";
         ctx.fillStyle = pal.textRgb;
-        ctx.font = "bold 32px sans-serif";
-        ctx.fillText(it.service, 100, y + 56, W - 400);
+        ctx.font = `bold ${Math.max(16, Math.min(32, rowH * 0.4))}px sans-serif`;
+        ctx.fillText(it.service, 100, y + rowH * 0.65, W - 400);
 
         ctx.textAlign = "right";
         ctx.fillStyle = pal.headerRgb;
-        ctx.font = "bold 36px sans-serif";
-        ctx.fillText(it.price, W - 100, y + 56);
+        ctx.font = `bold ${Math.max(16, Math.min(36, rowH * 0.45))}px sans-serif`;
+        ctx.fillText(it.price, W - 100, y + rowH * 0.65);
 
-        y += 104;
+        y += step;
       });
     }
 
@@ -184,7 +189,8 @@ export function ShopPosterWorkspace({ mode = "poster" }: { mode?: PosterMode }) 
     pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, wMm, hMm);
     if (printNow) {
       pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) pdf.save(`${mode}-a4-sheet.pdf`); // popup blocked: download instead of doing nothing
     } else {
       pdf.save(`${mode}-a4-sheet.pdf`);
     }
@@ -337,7 +343,7 @@ export function ShopPosterWorkspace({ mode = "poster" }: { mode?: PosterMode }) 
               onClick={() => exportPdf(false)}
               className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-3 py-2 text-xs font-semibold text-[var(--color-text-primary)]"
             >
-              <Download className="h-4 w-4" /> Download 300 DPI PDF
+              <Download className="h-4 w-4" /> Download A4 PDF (150 DPI)
             </button>
             <button
               type="button"

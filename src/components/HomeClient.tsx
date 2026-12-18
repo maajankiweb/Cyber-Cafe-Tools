@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   Search,
@@ -28,6 +29,11 @@ import { PORTAL_SHORTCUTS, PORTAL_TABS, type PortalShortcut } from "@/data/porta
 import { FAQ_ITEMS } from "@/data/faqs";
 import { ToolIcon } from "./ToolIcon";
 import { PortalIcon } from "./PortalIcon";
+import {
+  PORTAL_DOMAIN_KIND_LABEL,
+  getPortalDomainKind,
+  getPortalHostname,
+} from "@/data/govWebsites";
 
 const TAB_ICONS: Record<string, string> = {
   all: "🌐",
@@ -93,6 +99,7 @@ const BIHAR_QUICK_WEBSITES = [
 ];
 
 export function HomeClient() {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<(typeof PORTAL_TABS)[number]["id"]>("all");
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
@@ -130,24 +137,24 @@ export function HomeClient() {
 
   const heroMatches = useMemo(() => {
     if (!normalizedQuery) return [];
-    return ALL_TOOLS.filter(
-      (t) =>
-        t.title.toLowerCase().includes(normalizedQuery) ||
-        t.description.toLowerCase().includes(normalizedQuery) ||
-        t.slug.toLowerCase().includes(normalizedQuery)
-    ).slice(0, 6);
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    return ALL_TOOLS.filter((t) => {
+      const haystack = `${t.title} ${t.description} ${t.slug}`.toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
+    }).slice(0, 6);
   }, [normalizedQuery]);
 
   const filteredSections = useMemo(() => {
     if (!normalizedQuery) return HOME_TOOL_SECTIONS.slice(0, 4);
     return HOME_TOOL_SECTIONS.map((sec) => ({
       ...sec,
-      tools: sec.tools.filter(
-        (t) =>
-          t.title.toLowerCase().includes(normalizedQuery) ||
-          t.description.toLowerCase().includes(normalizedQuery) ||
-          t.slug.toLowerCase().includes(normalizedQuery)
-      ),
+      tools: sec.tools.filter((t) => {
+        const haystack = `${t.title} ${t.description} ${t.slug}`.toLowerCase();
+        return normalizedQuery
+          .split(/\s+/)
+          .filter(Boolean)
+          .every((token) => haystack.includes(token));
+      }),
     })).filter((sec) => sec.tools.length > 0);
   }, [normalizedQuery]);
 
@@ -184,7 +191,14 @@ export function HomeClient() {
           {/* Search Bar + Live Autocomplete */}
           <div className="mt-6 max-w-[640px] mx-auto relative">
             <form
-              onSubmit={(e) => e.preventDefault()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (heroMatches[0]) {
+                  router.push(`/tools/${heroMatches[0].slug}`);
+                } else if (normalizedQuery) {
+                  router.push("/tools");
+                }
+              }}
               className="bg-white rounded-[16px] p-1.5 pl-3 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.12)] border-[1.5px] border-[#10B981]/40 flex items-center gap-1.5 sm:gap-2"
             >
               <Search className="w-4 h-4 sm:w-5 sm:h-5 text-[#10B981] shrink-0" aria-hidden="true" />
@@ -192,7 +206,7 @@ export function HomeClient() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search 35+ tools (passport, PDF, card)..."
+                placeholder={`Search ${ALL_TOOLS.length} tools (passport, PDF, card)...`}
                 aria-label="Search cyber cafe tools"
                 className="flex-1 min-w-0 text-[13px] sm:text-[14px] text-[#1E293B] placeholder:text-[#94A3B8] bg-transparent outline-none py-1.5 px-1"
               />
@@ -260,7 +274,7 @@ export function HomeClient() {
           <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[12px] font-medium text-white/95">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#6EE7B7]" />
-              {ALL_TOOLS.length}+ Counter-Ready Tools
+              {ALL_TOOLS.length} Counter-Ready Tools
             </span>
             <span className="text-white/40">•</span>
             <span>100% In-Browser &amp; Zero File Storage</span>
@@ -479,15 +493,16 @@ export function HomeClient() {
         <div className="text-center max-w-2xl mx-auto">
           <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[12px] font-bold bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-            {PORTAL_SHORTCUTS.length} Direct Official Portals
+            {PORTAL_SHORTCUTS.length} Portal Shortcuts
           </span>
           <h2 className="mt-2.5 text-2xl sm:text-[32px] font-extrabold text-[#0F172A] tracking-tight">
             Daily Citizen &amp; Portal Helper Shortcuts
           </h2>
           <p className="mt-2 text-[13px] text-[#64748B] leading-relaxed">
-            Direct one-click access to {PORTAL_SHORTCUTS.length}+ essential Indian government,
-            recruitment &amp; Bihar special portals. Links open genuine external official websites;
-            this site never collects or stores sensitive government documents.
+            Direct one-click access to {PORTAL_SHORTCUTS.length} essential Indian government,
+            official-body, recruitment &amp; Bihar special portal shortcuts. Each link is
+            labelled by domain (Govt website / Official body / Non-gov — verify domain); this
+            site never collects or stores sensitive government documents.
           </p>
         </div>
 
@@ -503,6 +518,7 @@ export function HomeClient() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
+                aria-pressed={isActive}
                 className={`px-4 py-1.5 rounded-full text-[12.5px] font-bold transition-all border ${
                   isActive
                     ? "bg-[#10B981] text-white border-[#10B981] shadow-[0_2px_8px_rgba(16,185,129,0.25)]"
@@ -728,7 +744,7 @@ export function HomeClient() {
                 href="/tools"
                 className="inline-block text-sm font-bold text-[#059669] hover:text-[#047857] underline underline-offset-4"
               >
-                Explore All 35+ Tools on Cyber Cafe Tools →
+                Explore All {ALL_TOOLS.length} Tools on Cyber Cafe Tools →
               </Link>
               <p className="text-xs text-[#64748B]">
                 Fast, secure, and completely calibrated for Indian print shops.
@@ -804,7 +820,7 @@ export function HomeClient() {
           <span>
             Need custom presets?{" "}
             <Link href="/tools" className="text-[#059669] font-bold hover:underline">
-              Explore all 38 tools.
+              Explore all {ALL_TOOLS.length} tools.
             </Link>
           </span>
         </div>
@@ -879,9 +895,25 @@ export function HomeClient() {
                       <p className="text-[12px] text-[#64748B] mt-1.5 leading-relaxed">{sub.desc}</p>
                     </div>
                     <div className="flex items-center justify-between pt-2.5 border-t border-dashed border-[#F1F5F9]">
-                      <span className="text-[10.5px] font-bold text-[#059669] bg-[#ECFDF5] px-2.5 py-1 rounded-[6px] border border-[#D1FAE5]">
-                        Official Direct
-                      </span>
+                      {(() => {
+                        const kind = getPortalDomainKind(sub.url);
+                        const host = getPortalHostname(sub.url);
+                        return (
+                          <span
+                            title={host}
+                            className={`text-[10.5px] font-bold px-2.5 py-1 rounded-[6px] border ${
+                              kind === "gov"
+                                ? "text-[#047857] bg-[#ECFDF5] border-[#D1FAE5]"
+                                : kind === "official-body"
+                                ? "text-[#B45309] bg-[#FFFBEB] border-[#FDE68A]"
+                                : "text-[#B91C1C] bg-[#FEF2F2] border-[#FECACA]"
+                            }`}
+                          >
+                            {PORTAL_DOMAIN_KIND_LABEL[kind]}
+                            {host ? ` · ${host}` : ""}
+                          </span>
+                        );
+                      })()}
                       <span className="text-[11.5px] font-bold px-3 py-1 rounded-[8px] bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] group-hover:bg-[#10B981] group-hover:text-white group-hover:border-[#059669] transition-colors">
                         Open Page ↗
                       </span>
@@ -894,7 +926,7 @@ export function HomeClient() {
             <div className="px-6 py-3.5 bg-white border-t border-[#F1F5F9] flex items-center justify-between text-xs text-[#64748B]">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#10B981]" aria-hidden="true" />
-                Official Indian Government &amp; Public Utility Links
+                Check the domain label before entering details on any external site
               </span>
               <button
                 type="button"

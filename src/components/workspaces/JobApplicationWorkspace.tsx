@@ -101,7 +101,7 @@ export function JobApplicationWorkspace() {
     );
   };
 
-  const wordCount = `${recipient} ${subject} ${body}`.trim().split(/\s+/).length;
+  const wordCount = `${recipient} ${subject} ${body}`.trim() ? `${recipient} ${subject} ${body}`.trim().split(/\s+/).length : 0;
 
   const fullPlainText = `To,\n${recipient}\n\nDate: ${dateStr}\n\nSubject: ${subject}\n\n${salutation}\n\n${body}\n\nYours faithfully,\n${applicantName}\n${applicantContact}${
     selectedEnclosures.length > 0
@@ -109,77 +109,75 @@ export function JobApplicationWorkspace() {
       : ""
   }`;
 
+  const [copyError, setCopyError] = useState("");
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(fullPlainText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(fullPlainText);
+      setCopyError("");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopyError("Copy failed — select the preview text and press Ctrl+C.");
+    }
   };
 
   const handleExportPdf = (printNow: boolean) => {
     const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    pdf.setFont(fontStyle.includes("Arial") ? "helvetica" : "times", "normal");
+    const family = fontStyle.includes("Arial") ? "helvetica" : "times";
     pdf.setFontSize(11.5);
-
-    let y = 24;
     const left = 22;
     const maxW = 166;
     const lh = lineSpacing * 4.5;
+    let y = 24;
+    // Page-break before writing a block so long letters never run off the page.
+    const ensure = (height: number) => {
+      if (y + height > 282) {
+        pdf.addPage();
+        y = 24;
+      }
+    };
+    const writeLines = (text: string, bold = false) => {
+      pdf.setFont(family, bold ? "bold" : "normal");
+      for (const rawLine of text.split("\n")) {
+        const lines = rawLine ? pdf.splitTextToSize(rawLine, maxW) : [""];
+        for (const line of lines) {
+          ensure(lh);
+          if (line) pdf.text(line, left, y);
+          y += lh;
+        }
+      }
+    };
 
-    pdf.text("To,", left, y);
-    y += lh;
-    recipient.split("\n").forEach((line) => {
-      pdf.text(line, left, y);
-      y += lh;
-    });
-
+    writeLines("To,");
+    writeLines(recipient);
     y += 4;
-    pdf.text(`Date: ${dateStr}`, left, y);
-    y += lh + 3;
-
-    pdf.setFont(fontStyle.includes("Arial") ? "helvetica" : "times", "bold");
-    const subjLines = pdf.splitTextToSize(`Subject: ${subject}`, maxW);
-    pdf.text(subjLines, left, y);
-    y += subjLines.length * lh + 4;
-
-    pdf.setFont(fontStyle.includes("Arial") ? "helvetica" : "times", "normal");
-    pdf.text(salutation, left, y);
-    y += lh + 2;
-
+    writeLines(`Date: ${dateStr}`);
+    y += 3;
+    writeLines(`Subject: ${subject}`, true);
+    y += 4;
+    writeLines(salutation);
+    y += 2;
     body.split("\n\n").forEach((para) => {
-      const pLines = pdf.splitTextToSize(para, maxW);
-      pdf.text(pLines, left, y);
-      y += pLines.length * lh + 3;
+      writeLines(para);
+      y += 3;
     });
-
     y += 6;
-    pdf.text("Yours faithfully,", left, y);
-    y += lh + 6;
-    pdf.setFont(fontStyle.includes("Arial") ? "helvetica" : "times", "bold");
-    pdf.text(applicantName, left, y);
-    y += lh;
-    pdf.setFont(fontStyle.includes("Arial") ? "helvetica" : "times", "normal");
-    applicantContact.split("\n").forEach((line) => {
-      pdf.text(line, left, y);
-      y += lh;
-    });
-
+    writeLines("Yours faithfully,");
+    y += 6;
+    writeLines(applicantName, true);
+    writeLines(applicantContact);
     if (selectedEnclosures.length > 0) {
       y += 5;
-      pdf.setFont(fontStyle.includes("Arial") ? "helvetica" : "times", "bold");
-      pdf.text("Enclosures:", left, y);
-      y += lh;
-      pdf.setFont(fontStyle.includes("Arial") ? "helvetica" : "times", "normal");
-      selectedEnclosures.forEach((enc, idx) => {
-        pdf.text(`${idx + 1}. ${enc}`, left + 2, y);
-        y += lh;
-      });
+      writeLines("Enclosures:", true);
+      selectedEnclosures.forEach((enc, idx) => writeLines(`${idx + 1}. ${enc}`));
     }
 
     if (printNow) {
       pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) pdf.save(`job-application-${applicantName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "applicant"}.pdf`);
     } else {
-      pdf.save(`job-application-${applicantName.replace(/\s+/g, "_")}.pdf`);
+      pdf.save(`job-application-${applicantName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "applicant"}.pdf`);
     }
   };
 
@@ -416,6 +414,7 @@ export function JobApplicationWorkspace() {
               {copied ? <Check className="h-4 w-4 text-[var(--color-accent)]" /> : <Copy className="h-4 w-4" />}
               {copied ? "Copied!" : "Copy Text"}
             </button>
+            {copyError && <span role="alert" className="text-xs font-semibold text-[var(--color-error-text)]">{copyError}</span>}
             <button
               type="button"
               onClick={() => handleExportPdf(false)}

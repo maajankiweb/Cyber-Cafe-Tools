@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { MobileBottomBar } from "@/components/MobileBottomBar";
+import { SITE_URL } from "@/lib/site";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://cybercafetools.in";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

@@ -7,6 +7,13 @@ import jsQR from "jsqr";
 import { Download, Upload, Copy, Camera, StopCircle, AlertCircle, CheckCircle2 } from "lucide-react";
 import { downloadBlob } from "@/lib/pdfjs";
 
+const escWifi = (v: string) => v.replace(/([\\;,:"])/g, "\\$1");
+const escVcard = (v: string) => v.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+function ean13CheckDigit(first12: string): number {
+  const sum = first12.split("").reduce((acc, ch, i) => acc + Number(ch) * (i % 2 === 0 ? 1 : 3), 0);
+  return (10 - (sum % 10)) % 10;
+}
+
 export type QrBarcodeMode = "qr-code-generator" | "qr-code-scanner" | "barcode-generator";
 
 export function QrBarcodeWorkspace({
@@ -48,59 +55,151 @@ export function QrBarcodeWorkspace({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const buildQrPayload = () => {
+  // Returns { payload } or { error } — never silently substitutes sample data.
+  const buildQrPayload = (): { payload?: string; error?: string } => {
     switch (qrType) {
-      case "wifi":
-        return `WIFI:T:${wifiEnc};S:${wifiSsid};P:${wifiPass};;`;
-      case "vcard":
-        return `BEGIN:VCARD\nVERSION:3.0\nFN:${vcName}\nTEL:${vcPhone}\nEMAIL:${vcEmail}\nEND:VCARD`;
+      case "wifi": {
+        if (!wifiSsid.trim()) return { error: "Enter the WiFi name (SSID)." };
+        if (wifiEnc !== "nopass" && !wifiPass) return { error: "Enter the WiFi password, or choose “No Password”." };
+        return {
+          payload:
+            wifiEnc === "nopass"
+              ? `WIFI:T:nopass;S:${escWifi(wifiSsid)};;`
+              : `WIFI:T:${wifiEnc};S:${escWifi(wifiSsid)};P:${escWifi(wifiPass)};;`,
+        };
+      }
+      case "vcard": {
+        if (!vcName.trim() && !vcPhone.trim()) return { error: "Enter at least a name or phone for the contact card." };
+        const lines = ["BEGIN:VCARD", "VERSION:3.0"];
+        if (vcName.trim()) lines.push(`FN:${escVcard(vcName.trim())}`);
+        if (vcPhone.trim()) lines.push(`TEL:${escVcard(vcPhone.trim())}`);
+        if (vcEmail.trim()) lines.push(`EMAIL:${escVcard(vcEmail.trim())}`);
+        lines.push("END:VCARD");
+        return { payload: lines.join("\r\n") };
+      }
       case "email":
-        return `mailto:${qrVal}`;
-      case "phone":
-        return `tel:${qrVal}`;
-      case "whatsapp":
-        return `https://wa.me/${qrVal.replace(/\D/g, "")}`;
-      case "upi":
-        return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}${upiAmt ? `&am=${upiAmt}` : ""}&cu=INR`;
-      case "location":
-        return `geo:${lat},${lng}`;
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(qrVal.trim())
+          ? { payload: `mailto:${qrVal.trim()}` }
+          : { error: "Enter a valid email address." };
+      case "phone": {
+        const digits = qrVal.replace(/[^\d+]/g, "");
+        return digits.replace(/\D/g, "").length >= 7
+          ? { payload: `tel:${digits}` }
+          : { error: "Enter a valid phone number." };
+      }
+      case "whatsapp": {
+        const digits = qrVal.replace(/\D/g, "");
+        return digits.length >= 10
+          ? { payload: `https://wa.me/${digits}` }
+          : { error: "Enter the WhatsApp number with country code (e.g. 919876543210)." };
+      }
+      case "upi": {
+        if (!/^[\w.-]+@[\w.-]+$/.test(upiId.trim())) return { error: "Enter a valid UPI ID (e.g. name@okaxis)." };
+        if (!upiName.trim()) return { error: "Enter the payee name." };
+        let am = "";
+        if (upiAmt.trim()) {
+          const n = Number(upiAmt);
+          if (!Number.isFinite(n) || n <= 0) return { error: "Amount must be more than ₹0, or leave it blank." };
+          am = `&am=${n.toFixed(2)}`;
+        }
+        return {
+          payload: `upi://pay?pa=${encodeURIComponent(upiId.trim())}&pn=${encodeURIComponent(upiName.trim())}${am}&cu=INR`,
+        };
+      }
+      case "location": {
+        const la = Number(lat);
+        const ln = Number(lng);
+        return Number.isFinite(la) && la >= -90 && la <= 90 && Number.isFinite(ln) && ln >= -180 && ln <= 180
+          ? { payload: `geo:${la},${ln}` }
+          : { error: "Latitude must be −90 to 90 and longitude −180 to 180." };
+      }
       default:
-        return qrVal || "https://example.com";
+        return qrVal.trim() ? { payload: qrVal.trim() } : { error: "Enter the URL or text to encode." };
     }
   };
 
   useEffect(() => {
     if (mode !== "qr-code-generator") return;
-    const payload = buildQrPayload();
+    const { payload, error: payloadError } = buildQrPayload();
+    if (!payload) {
+      setQrDataUrl("");
+      setError(payloadError || "Check the QR details.");
+      return;
+    }
+    if (fgColor.toLowerCase() === bgColor.toLowerCase()) {
+      setQrDataUrl("");
+      setError("Foreground and background colours are the same — the QR would be invisible. Pick contrasting colours.");
+      return;
+    }
+    let cancelled = false;
     QRCode.toDataURL(payload, {
-      width: 360,
+      width: 720,
       margin: 2,
       color: { dark: fgColor, light: bgColor },
     })
-      .then(setQrDataUrl)
-      .catch(() => setError("Could not generate QR code."));
+      .then((url) => {
+        if (cancelled) return;
+        setQrDataUrl(url);
+        setError("");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setQrDataUrl("");
+        setError("Could not generate QR code — the text may be too long for one QR code.");
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, qrType, qrVal, wifiSsid, wifiPass, wifiEnc, vcName, vcPhone, vcEmail, upiId, upiName, upiAmt, lat, lng, fgColor, bgColor]);
 
+  const [bcValid, setBcValid] = useState(false);
   useEffect(() => {
     if (mode !== "barcode-generator" || !bcSvgRef.current) return;
-    setError("");
+    const value = bcValue.trim();
+    const fail = (msg: string) => {
+      // Clear the previous barcode so a stale code can never be downloaded.
+      if (bcSvgRef.current) bcSvgRef.current.innerHTML = "";
+      setBcValid(false);
+      setError(msg);
+    };
+    if (!value) return fail("Enter a barcode value.");
+    if (bcFormat === "EAN13") {
+      if (!/^\d{12,13}$/.test(value)) return fail("EAN-13 needs exactly 12 digits (check digit added) or 13 digits including the check digit.");
+      if (value.length === 13 && ean13CheckDigit(value.slice(0, 12)) !== Number(value[12])) {
+        return fail(`Wrong EAN-13 check digit: for ${value.slice(0, 12)} it should be ${ean13CheckDigit(value.slice(0, 12))}, not ${value[12]}.`);
+      }
+    }
+    if (bcFormat === "CODE39" && !/^[0-9A-Z \-.$/+%]+$/.test(value)) {
+      return fail("Code 39 allows only capital letters, digits, space and - . $ / + % (no lowercase).");
+    }
     try {
-      JsBarcode(bcSvgRef.current, bcValue || "123456789012", {
+      JsBarcode(bcSvgRef.current, value, {
         format: bcFormat,
         lineColor: "#0F172A",
         width: 2,
         height: 80,
         displayValue: true,
       });
+      setBcValid(true);
+      setError("");
     } catch {
-      setError(`Invalid input for ${bcFormat} (e.g. EAN-13 requires 12 or 13 digits).`);
+      fail(`Invalid input for ${bcFormat}.`);
     }
   }, [mode, bcFormat, bcValue]);
 
   const handleScanImage = (file: File) => {
     setError("");
+    setStatus("");
     setScanResult("");
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file (JPG/PNG) containing a QR code or barcode.");
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
     const img = new Image();
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      setError("Could not read that image file. Try a JPG or PNG screenshot/photo of the code.");
+    };
     img.onload = async () => {
       const c = document.createElement("canvas");
       c.width = img.width;
@@ -108,7 +207,8 @@ export function QrBarcodeWorkspace({
       const ctx = c.getContext("2d")!;
       ctx.drawImage(img, 0, 0);
       const data = ctx.getImageData(0, 0, c.width, c.height);
-      const code = jsQR(data.data, c.width, c.height);
+      const code = jsQR(data.data, c.width, c.height, { inversionAttempts: "attemptBoth" });
+      URL.revokeObjectURL(objectUrl);
       if (code?.data) {
         setScanResult(code.data);
         setStatus("QR Code decoded successfully!");
@@ -127,13 +227,18 @@ export function QrBarcodeWorkspace({
           // fallback
         }
       }
-      setError("No QR code or barcode detected in this image.");
+      setError("No QR code or barcode detected in this image. Use a sharper, straight-on image with the full code visible (barcodes other than QR need a browser with BarcodeDetector, e.g. Chrome).");
     };
-    img.src = URL.createObjectURL(file);
+    img.src = objectUrl;
   };
 
   const startCamera = async () => {
     setError("");
+    setStatus("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError("Camera is not available in this browser/context (it needs HTTPS). Please upload an image instead.");
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
       streamRef.current = stream;
@@ -141,11 +246,19 @@ export function QrBarcodeWorkspace({
       setTimeout(() => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play();
+          videoRef.current.play().catch(() => {});
         }
       }, 100);
-    } catch {
-      setError("Camera access denied or unavailable. Please upload an image instead.");
+    } catch (e: any) {
+      setError(
+        e?.name === "NotAllowedError"
+          ? "Camera permission was denied. Allow camera access in the browser address bar, or upload an image instead."
+          : e?.name === "NotFoundError"
+          ? "No camera found on this device. Please upload an image instead."
+          : e?.name === "NotReadableError"
+          ? "Camera is busy in another app. Close it and retry, or upload an image instead."
+          : "Camera access failed. Please upload an image instead."
+      );
     }
   };
 
@@ -154,6 +267,12 @@ export function QrBarcodeWorkspace({
     streamRef.current = null;
     setCamActive(false);
   };
+
+  // Always release the camera when leaving the tool.
+  useEffect(() => () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!camActive) return;
@@ -166,7 +285,7 @@ export function QrBarcodeWorkspace({
       const ctx = c.getContext("2d")!;
       ctx.drawImage(v, 0, 0);
       const data = ctx.getImageData(0, 0, c.width, c.height);
-      const code = jsQR(data.data, c.width, c.height);
+      const code = jsQR(data.data, c.width, c.height, { inversionAttempts: "attemptBoth" });
       if (code?.data) {
         setScanResult(code.data);
         setStatus("QR Code scanned from camera!");
@@ -230,7 +349,7 @@ export function QrBarcodeWorkspace({
               <div className="space-y-2">
                 <input type="text" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="UPI ID (e.g. name@okaxis)" className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
                 <input type="text" value={upiName} onChange={(e) => setUpiName(e.target.value)} placeholder="Payee Name" className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
-                <input type="number" value={upiAmt} onChange={(e) => setUpiAmt(e.target.value)} placeholder="Amount (Optional)" className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
+                <input type="number" min="0" step="0.01" value={upiAmt} onChange={(e) => setUpiAmt(e.target.value)} placeholder="Amount (Optional)" className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
               </div>
             ) : qrType === "location" ? (
               <div className="grid grid-cols-2 gap-2">
@@ -253,7 +372,16 @@ export function QrBarcodeWorkspace({
           </div>
 
           <div className="flex flex-col items-center justify-center p-5 rounded-[14px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
-            {qrDataUrl && <img src={qrDataUrl} alt="Generated QR" className="w-52 h-52 rounded-lg shadow-xs bg-white p-2" />}
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt="Generated QR" className="w-52 h-52 rounded-lg shadow-xs bg-white p-2" />
+            ) : (
+              <p className="text-xs text-[#64748B] text-center">Fix the detail above to generate the QR code.</p>
+            )}
+            {qrDataUrl && (
+              <p className="text-[10px] font-mono break-all text-[#64748B] text-center max-w-full">
+                Encodes: {buildQrPayload().payload}
+              </p>
+            )}
             {qrDataUrl && (
               <a
                 href={qrDataUrl}
@@ -272,7 +400,7 @@ export function QrBarcodeWorkspace({
           <div className="flex flex-wrap gap-3">
             <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#059669] text-white text-xs font-bold cursor-pointer">
               <Upload className="w-4 h-4" /> Upload QR / Barcode Image
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && handleScanImage(e.target.files[0])} />
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) handleScanImage(f); }} />
             </label>
             {!camActive ? (
               <button type="button" onClick={startCamera} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#0F172A] text-white text-xs font-bold">
@@ -284,14 +412,21 @@ export function QrBarcodeWorkspace({
               </button>
             )}
           </div>
-          {camActive && <video ref={videoRef} className="w-full max-w-md rounded-[12px] border border-[#CBD5E1]" />}
+          {camActive && <video ref={videoRef} playsInline muted className="w-full max-w-md rounded-[12px] border border-[#CBD5E1]" />}
           {scanResult && (
             <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] space-y-2">
               <div className="text-xs font-bold text-[#047857]">Decoded Result:</div>
               <div className="text-sm font-mono break-all text-[#0F172A]">{scanResult}</div>
               <button
                 type="button"
-                onClick={() => navigator.clipboard.writeText(scanResult)}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(scanResult);
+                    setStatus("Result copied to clipboard.");
+                  } catch {
+                    setError("Copy failed — select the result text and press Ctrl+C.");
+                  }
+                }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#059669] text-white text-xs font-bold"
               >
                 <Copy className="w-3.5 h-3.5" /> Copy Result
@@ -321,12 +456,15 @@ export function QrBarcodeWorkspace({
             <svg ref={bcSvgRef} className="bg-white p-2 rounded" />
             <button
               type="button"
+              disabled={!bcValid}
               onClick={() => {
-                if (!bcSvgRef.current) return;
+                if (!bcSvgRef.current || !bcValid) return;
                 const svgData = new XMLSerializer().serializeToString(bcSvgRef.current);
-                downloadBlob(new Blob([svgData], { type: "image/svg+xml" }), `barcode-${bcValue}.svg`);
+                const safeName = bcValue.trim().replace(/[^a-zA-Z0-9_-]+/g, "-") || "barcode";
+                downloadBlob(new Blob([svgData], { type: "image/svg+xml" }), `barcode-${safeName}.svg`);
+                setStatus("Barcode SVG downloaded.");
               }}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold disabled:opacity-40"
             >
               <Download className="w-4 h-4" /> Download SVG
             </button>

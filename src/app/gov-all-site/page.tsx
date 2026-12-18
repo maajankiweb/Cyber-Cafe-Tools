@@ -5,13 +5,14 @@ import { Footer } from "@/components/Footer";
 import { FloatingButtons } from "@/components/FloatingButtons";
 import { GovAllSiteDirectory } from "@/components/GovAllSiteDirectory";
 import { GOV_CATEGORIES, GOV_WEBSITES } from "@/data/govWebsites";
+import { ALL_TOOLS } from "@/data/tools";
+import { SITE_URL } from "@/lib/site";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://cybercafetools.in";
 
 export const metadata: Metadata = {
   title: "Gov All Site — Indian & Bihar Government Websites Directory",
   description:
-    "Access 140+ official Indian & Bihar Government websites in one place: Bihar RTPS, Bihar Bhumi Jamabandi, Smart PDS Ration Card, Aadhaar, PAN, SSC, BPSC, Scholarships & CSC portals.",
+    `Access ${GOV_WEBSITES.length} Indian & Bihar government and official-body portal listings in one place: Bihar RTPS, Bihar Bhumi Jamabandi, Smart PDS Ration Card, Aadhaar, PAN, SSC, BPSC, Scholarships & CSC portals.`,
   keywords: [
     "gov all site",
     "all government websites directory",
@@ -45,7 +46,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Gov All Site — Indian & Bihar Government Websites Directory",
     description:
-      "140+ official Indian & Bihar Government portals organized across 14 categories with instant search & favorites.",
+      `${GOV_WEBSITES.length} Indian & Bihar government and official-body portal listings organized across ${GOV_CATEGORIES.length} categories with instant search & favorites.`,
   },
 };
 
@@ -63,7 +64,7 @@ const GOV_FAQS = [
   {
     question: "Bihar Ration Card list (RCMS), status aur e-KYC kaise check kare?",
     answer:
-      "Bihar Ration Card ki nayi list, RCMS report, aur Aadhaar seeding/e-KYC status check karne ke liye Smart PDS 2.0 portal (br.smartpds.nic.in), AePDS Bihar (epos.bihar.gov.in), ya Ration Card Links Hub (epds.biharportal.com) ka upyog karein.",
+      "Bihar Ration Card ki nayi list, RCMS report, aur Aadhaar seeding/e-KYC status check karne ke liye Smart PDS 2.0 portal (br.smartpds.nic.in) ya AePDS Bihar (epos.bihar.gov.in) ka upyog karein. Kisi bhi non-government domain par details daalne se pehle address dhyan se verify karein.",
   },
   {
     question: "Bihar Vriddhjan Pension (SSPMIS), Bijli Bill aur Labour Card kaise check kare?",
@@ -171,8 +172,10 @@ export default function GovAllSitePage() {
               About India &amp; Bihar Government Websites Directory ({GOV_WEBSITES.length} Portals)
             </h2>
             <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-              This master directory brings together {GOV_WEBSITES.length} verified Indian and Bihar
-              State Government portals across {GOV_CATEGORIES.length} categories — including{" "}
+              This master directory brings together {GOV_WEBSITES.length} Indian and Bihar
+              government and official-body portal listings across {GOV_CATEGORIES.length}{" "}
+              categories (cards are labelled Govt website, Official body, or Non-gov — verify
+              domain) — including{" "}
               <strong>Bihar RTPS / ServicePlus</strong>, <strong>Bihar Bhumi Jamabandi</strong>,{" "}
               <strong>Smart PDS Ration Card</strong>, <strong>UIDAI Aadhaar</strong>,{" "}
               <strong>PAN Card</strong>, <strong>SSC / UPSC / BPSC</strong>,{" "}
@@ -181,7 +184,7 @@ export default function GovAllSitePage() {
               , and <strong>CSC Digital Seva</strong>. Need to prepare documents before applying?
               Use our{" "}
               <Link href="/tools" className="text-[#047857] font-semibold hover:underline">
-                38+ Cyber Cafe Photo &amp; PDF Tools
+                {ALL_TOOLS.length} Cyber Cafe Photo &amp; PDF Tools
               </Link>{" "}
               or{" "}
               <Link href="/payment-qr" className="text-[#047857] font-semibold hover:underline">

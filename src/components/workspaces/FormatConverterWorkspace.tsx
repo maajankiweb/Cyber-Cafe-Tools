@@ -23,48 +23,74 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
   const [isBusy, setIsBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const lastFilesRef = useRef<File[]>([]);
 
   const handleFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files);
     if (arr.length === 0) return;
+    lastFilesRef.current = arr;
     setIsBusy(true);
     setStatusMsg("Processing in browser...");
     try {
       if (mode === "pdf-to-jpg") {
         const file = arr[0];
+        if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+          setStatusMsg("That is not a PDF file. Choose a PDF document.");
+          return;
+        }
+        if (file.size > 50 * 1024 * 1024) {
+          setStatusMsg("PDF exceeds 50 MB. Choose a smaller file.");
+          return;
+        }
         const pdfjs = await getPdfJs();
         const buf = await file.arrayBuffer();
-        const pdf = await pdfjs.getDocument({ data: buf }).promise;
+        const pdfTask = pdfjs.getDocument({ data: buf });
+        const pdf = await pdfTask.promise;
         const scale = dpi / 72;
         const out: ConvertedItem[] = [];
-        for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) {
+        const pageLimit = Math.min(pdf.numPages, 30);
+        for (let i = 1; i <= pageLimit; i++) {
           const page = await pdf.getPage(i);
           const vp = page.getViewport({ scale });
           const canvas = document.createElement("canvas");
-          canvas.width = vp.width;
-          canvas.height = vp.height;
+          canvas.width = Math.floor(vp.width);
+          canvas.height = Math.floor(vp.height);
           const ctx = canvas.getContext("2d");
-          if (ctx) {
-            ctx.fillStyle = "rgb(255, 255, 255)";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
-            out.push({
-              id: `p-${i}`,
-              name: `${file.name.replace(/\.pdf$/i, "")}-page-${i}.jpg`,
-              dataUrl: canvas.toDataURL("image/jpeg", 0.94),
-              selected: true,
-            });
-          }
+          if (!ctx) continue;
+          ctx.fillStyle = "rgb(255, 255, 255)";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
+          out.push({
+            id: `p-${i}`,
+            name: `${file.name.replace(/\.pdf$/i, "")}-page-${i}.jpg`,
+            dataUrl: canvas.toDataURL("image/jpeg", 0.94),
+            selected: true,
+          });
         }
+        await pdfTask.destroy();
         setItems(out);
-        setStatusMsg(`Rendered ${out.length} page(s) at ${dpi} DPI.`);
+        setStatusMsg(
+          `Rendered ${out.length} page(s) at ${dpi} DPI.` +
+            (pdf.numPages > 30 ? ` Only the first 30 of ${pdf.numPages} pages were converted.` : "") +
+            (arr.length > 1 ? " Only the first PDF was used." : "")
+        );
       } else {
         const out: ConvertedItem[] = [];
+        let skipped = 0;
         for (const f of arr.slice(0, 20)) {
+          if (
+            !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
+            f.size > 15 * 1024 * 1024
+          ) {
+            skipped++;
+            continue;
+          }
           const dataUrl = await new Promise<string>((resolve) => {
             const reader = new FileReader();
+            reader.onerror = () => resolve("");
             reader.onload = () => {
               const img = new Image();
+              img.onerror = () => resolve("");
               img.onload = () => {
                 const canvas = document.createElement("canvas");
                 canvas.width = img.width;
@@ -101,11 +127,26 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
               dataUrl,
               selected: true,
             });
+          } else {
+            skipped++;
           }
         }
+        if (arr.length > 20) skipped += arr.length - 20;
         setItems(out);
-        setStatusMsg(`Converted ${out.length} image(s) locally.`);
+        setStatusMsg(
+          out.length > 0
+            ? `Converted ${out.length} image(s) locally.` +
+                (skipped > 0 ? ` ${skipped} file(s) skipped (JPG/PNG/WEBP, max 15 MB, up to 20).` : "")
+            : "No images could be converted. Use JPG, PNG, or WEBP files under 15 MB."
+        );
       }
+    } catch (err: unknown) {
+      const name = (err as { name?: string })?.name;
+      setStatusMsg(
+        name === "PasswordException"
+          ? "This PDF is password-protected. Unlock it first, then convert."
+          : "Could not convert that file. It may be corrupt or unsupported."
+      );
     } finally {
       setIsBusy(false);
     }
@@ -120,11 +161,25 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
       const end = m[2] ? Number(m[2]) : start;
       for (let i = start; i <= end; i++) picked.add(i);
     });
-    if (picked.size === 0) return;
-    setItems((prev) => prev.map((it, idx) => ({ ...it, selected: picked.has(idx + 1) })));
+    const valid = [...picked].filter((n) => n >= 1 && n <= items.length);
+    if (valid.length === 0) {
+      setStatusMsg(`Enter a page range between 1 and ${items.length}, e.g. 1-3, 5.`);
+      return;
+    }
+    const validSet = new Set(valid);
+    setItems((prev) => prev.map((it, idx) => ({ ...it, selected: validSet.has(idx + 1) })));
+    setStatusMsg(`Selected ${valid.length} page(s).`);
   };
 
   const downloadSelected = () => {
+    const count = items.filter((i) => i.selected).length;
+    if (count === 0) {
+      setStatusMsg("Select at least one image to download.");
+      return;
+    }
+    if (count > 1) {
+      setStatusMsg("Downloading one by one — allow multiple downloads if your browser asks.");
+    }
     items
       .filter((i) => i.selected)
       .forEach((it, idx) => {
@@ -158,7 +213,7 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            if (e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+            if (e.dataTransfer.files) void handleFiles(e.dataTransfer.files);
           }}
           className="flex flex-col items-center justify-center rounded-[var(--radius-xl)] border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] px-6 py-14 text-center"
         >
@@ -170,7 +225,7 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
             {mode === "pdf-to-jpg"
               ? "Convert PDF pages into crisp 150 DPI or 300 DPI JPG images 100% locally."
               : mode === "jpg-to-png"
-              ? "Lossless 24-bit/32-bit RGBA PNG conversion with optional transparent signature cutout."
+              ? "Convert JPG to PNG. PNG keeps the current quality (it cannot restore detail lost in JPG). Optional near-white transparency works best on plain white backgrounds and may remove light parts."
               : "Flatten transparent PNGs onto a clean white or custom background JPG."}
           </p>
 
@@ -200,7 +255,7 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
                 checked={transparentWhite}
                 onChange={(e) => setTransparentWhite(e.target.checked)}
               />
-              Make White Background Transparent (For Signatures)
+              Make Near-White Background Transparent (plain backgrounds only)
             </label>
           )}
 
@@ -223,6 +278,11 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
             </div>
           )}
 
+          {statusMsg && !isBusy && (
+            <p role="alert" className="mt-4 text-xs font-semibold text-[var(--color-error-text)]">
+              {statusMsg}
+            </p>
+          )}
           <button
             type="button"
             disabled={isBusy}
@@ -235,10 +295,10 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
           <input
             ref={fileRef}
             type="file"
-            accept={mode === "pdf-to-jpg" ? "application/pdf" : "image/*"}
+            accept={mode === "pdf-to-jpg" ? "application/pdf" : "image/jpeg,image/png,image/webp"}
             multiple={mode !== "pdf-to-jpg"}
             className="sr-only"
-            onChange={(e) => e.target.files && handleFiles(e.target.files)}
+            onChange={(e) => { if (e.target.files) void handleFiles(e.target.files); e.target.value = ""; }}
           />
         </div>
       </div>
@@ -280,6 +340,7 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
                 placeholder="e.g. 1-3, 5"
                 value={rangeText}
                 onChange={(e) => setRangeText(e.target.value)}
+                aria-label="Page range to select"
                 className="w-24 rounded border border-[var(--color-border-default)] px-2 py-0.5 text-xs"
               />
               <button
@@ -312,10 +373,58 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
 
       {statusMsg && <p className="text-xs text-[var(--color-text-muted)]">{statusMsg}</p>}
 
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        {mode === "pdf-to-jpg" &&
+          ([150, 300] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={dpi === d}
+              onClick={() => setDpi(d)}
+              className={`rounded-[var(--radius-md)] px-3 py-1 font-semibold border ${
+                dpi === d
+                  ? "bg-[var(--color-accent)] text-[var(--color-on-accent)] border-[var(--color-accent)]"
+                  : "bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)] border-[var(--color-border-default)]"
+              }`}
+            >
+              {d} DPI
+            </button>
+          ))}
+        {mode === "png-to-jpg" && (
+          <>
+            <label className="flex items-center gap-1.5">
+              Background:
+              <input type="color" value={bgColor} onChange={(e) => setBgColor(e.target.value)} />
+            </label>
+            <label className="flex items-center gap-1.5">
+              Quality ({quality}%):
+              <input type="range" min={60} max={100} value={quality} onChange={(e) => setQuality(Number(e.target.value))} />
+            </label>
+          </>
+        )}
+        {mode === "jpg-to-png" && (
+          <label className="flex items-center gap-2 font-medium text-[var(--color-text-secondary)] cursor-pointer">
+            <input type="checkbox" checked={transparentWhite} onChange={(e) => setTransparentWhite(e.target.checked)} />
+            Near-white transparent
+          </label>
+        )}
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => void handleFiles(lastFilesRef.current)}
+          className="rounded-[var(--radius-md)] border border-[var(--color-border-default)] px-3 py-1 font-semibold disabled:opacity-50"
+        >
+          {isBusy ? "Converting..." : "Re-convert with these settings"}
+        </button>
+      </div>
+
       <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
         {items.map((it, idx) => (
-          <div
+          <button
+            type="button"
             key={it.id}
+            aria-pressed={it.selected}
+            aria-label={`${it.selected ? "Deselect" : "Select"} ${it.name}`}
             onClick={() =>
               setItems((prev) =>
                 prev.map((x, i) => (i === idx ? { ...x, selected: !x.selected } : x))
@@ -335,10 +444,10 @@ export function FormatConverterWorkspace({ mode }: { mode: ConverterMode }) {
                 </span>
               )}
             </div>
-            <p className="mt-1.5 truncate text-[11px] font-medium text-[var(--color-text-primary)]">
+            <p className="mt-1.5 truncate text-left text-[11px] font-medium text-[var(--color-text-primary)]">
               {it.name}
             </p>
-          </div>
+          </button>
         ))}
       </div>
     </div>

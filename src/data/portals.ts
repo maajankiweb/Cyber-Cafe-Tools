@@ -612,13 +612,13 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
     "id": "cibil",
     "title": "Check CIBIL Score",
     "subtitle": "TransUnion CIBIL",
-    "short_desc": "Free official credit report check, active loan verification & score improvement tips.",
+    "short_desc": "Credit report check on the TransUnion CIBIL website (private credit bureau, not a government portal).",
     "category": "utilities",
     "badge": "Credit",
     "iconBg": "#16A34A",
     "sublinks": [
       {
-        "title": "Free Official CIBIL Report",
+        "title": "CIBIL Credit Report",
         "desc": "Check credit score and active loans without impact",
         "url": "https://www.cibil.com/freecibilscore"
       },

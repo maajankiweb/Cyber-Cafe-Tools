@@ -78,8 +78,13 @@ export function MarriageCardWorkspace() {
     setInvocation(TRADITION_INVOCATIONS[t]);
   };
 
+  const [photoError, setPhotoError] = useState("");
   const loadPhoto = (file: File) => {
-    if (!file.type.startsWith("image/")) return;
+    if (!file.type.startsWith("image/")) {
+      setPhotoError("Please choose an image file (JPG/PNG) for the portrait photo.");
+      return;
+    }
+    setPhotoError("");
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
@@ -171,12 +176,16 @@ export function MarriageCardWorkspace() {
       y += 42;
 
       rows.forEach(([k, v]) => {
+        // Rows beside the portrait photo get a narrower value column so text
+        // never runs underneath the photo.
+        const besidePhoto = y < photoY + photoH;
+        const valueMaxW = (besidePhoto ? photoX - 40 : W - 100) - (100 + maxLabelW);
         ctx.fillStyle = "rgb(51, 65, 85)";
         ctx.font = "bold 24px sans-serif";
-        ctx.fillText(k, 100, y);
+        ctx.fillText(k, 100, y, maxLabelW - 10);
         ctx.fillStyle = "rgb(15, 23, 42)";
         ctx.font = "500 24px sans-serif";
-        ctx.fillText(`:  ${v}`, 100 + maxLabelW, y, W - 200 - maxLabelW);
+        ctx.fillText(`:  ${v}`, 100 + maxLabelW, y, Math.max(120, valueMaxW));
         y += 46;
       });
       return y + 20;
@@ -239,7 +248,7 @@ export function MarriageCardWorkspace() {
   const exportJpg = () => {
     if (!canvasRef.current) return;
     const link = document.createElement("a");
-    link.download = `marriage-biodata-${fullName.replace(/\s+/g, "_")}.jpg`;
+    link.download = `marriage-biodata-${fullName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "candidate"}.jpg`;
     link.href = canvasRef.current.toDataURL("image/jpeg", 0.95);
     link.click();
   };
@@ -250,9 +259,10 @@ export function MarriageCardWorkspace() {
     pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
     if (printNow) {
       pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) pdf.save(`marriage-biodata-${fullName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "candidate"}.pdf`);
     } else {
-      pdf.save(`marriage-biodata-${fullName.replace(/\s+/g, "_")}.pdf`);
+      pdf.save(`marriage-biodata-${fullName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "candidate"}.pdf`);
     }
   };
 
@@ -272,7 +282,7 @@ export function MarriageCardWorkspace() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => handleTradition("hindu")}
+            onClick={() => { handleTradition("hindu"); setScheme("gold"); }}
             className="inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-1 text-xs"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Reset
@@ -349,6 +359,7 @@ export function MarriageCardWorkspace() {
             <Upload className="h-4 w-4 text-[var(--color-accent)]" />
             {photoImg ? "Change Portrait Photo" : "Choose Portrait Photo"}
           </button>
+          {photoError && <p role="alert" className="text-xs font-semibold text-[var(--color-error-text)]">{photoError}</p>}
           <input
             ref={fileRef}
             type="file"
@@ -384,6 +395,13 @@ export function MarriageCardWorkspace() {
               value={birthTimePlace}
               onChange={(e) => setBirthTimePlace(e.target.value)}
               placeholder="Birth Time & Place"
+              className="rounded-[var(--radius-md)] border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={complexion}
+              onChange={(e) => setComplexion(e.target.value)}
+              placeholder="Complexion"
               className="rounded-[var(--radius-md)] border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs"
             />
             <input
