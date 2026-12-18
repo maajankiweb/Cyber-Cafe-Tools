@@ -200,7 +200,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "job-rrbapply",
     name: "Railway Recruitment Apply",
-    url: "https://www.rrbapply.gov.in/",
+    url: "https://rrbapply.gov.in/",
     category: "Government Jobs & Recruitment",
     categoryId: "jobs-recruitment",
     description: "Unified Railway Recruitment Board portal for ALP, Technician, NTPC & Group D forms.",
@@ -227,7 +227,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "job-sbi-careers",
     name: "SBI Careers",
-    url: "https://sbi.co.in/web/careers",
+    url: "https://sbi.bank.in/web/careers",
     category: "Government Jobs & Recruitment",
     categoryId: "jobs-recruitment",
     description: "State Bank of India official careers page for PO, Clerk & Specialist Officer jobs.",
@@ -364,7 +364,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "exam-bihar-board",
     name: "Bihar Board",
-    url: "https://biharboardonline.com/",
+    url: "https://biharboardonline.bihar.gov.in/",
     category: "Admit Card, Results & Entrance Exams",
     categoryId: "admit-results-exams",
     description: "BSEB official portal for Matric (10th), Inter (12th) registration, dummy & admit cards.",
@@ -447,7 +447,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "id-pan-protean",
     name: "PAN Card Protean",
-    url: "https://www.protean-tinpan.com/",
+    url: "https://tinpan.proteantech.in/",
     category: "Aadhaar, PAN & Identity Documents",
     categoryId: "aadhaar-pan-identity",
     description: "Protean (formerly NSDL) portal for new PAN Form 49A, reprint & PAN correction.",
@@ -740,7 +740,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   },
   {
     id: "food-epds-legacy",
-    name: "EPDS Bihar (Legacy Portal)",
+    name: "EPDS Bihar (RCMS Reports)",
     url: "https://epds.bihar.gov.in/",
     category: "Ration Card & Food Department",
     categoryId: "ration-food",
@@ -749,11 +749,11 @@ export const GOV_WEBSITES: GovWebsite[] = [
   },
   {
     id: "food-epds-biharportal",
-    name: "EPDS Bihar Portal (All Ration Links)",
-    url: "https://epds.biharportal.com/",
+    name: "EPDS Bihar — Ration Card / RCMS",
+    url: "https://epds.bihar.gov.in/",
     category: "Ration Card & Food Department",
     categoryId: "ration-food",
-    description: "Non-government ration-card links hub — verify each destination domain before entering any details.",
+    description: "Official Food & Consumer Protection Department portal for ration card details, RCMS reports & notices.",
     isFavorite: false,
   },
   {
@@ -791,7 +791,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
     url: "https://pmsonline.bihar.gov.in/",
     category: "Scholarship & Education",
     categoryId: "scholarship-education",
-    description: "Bihar PMS portal for SC, ST, BC & EBC students pursuing post-matriculation courses.",
+    description: "Bihar PMS portal for BC & EBC post-matric students (SC/ST students use scstpmsonline.bihar.gov.in).",
     isFavorite: false,
   },
   {
@@ -815,7 +815,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "edu-bsdm",
     name: "Bihar Skill Development Mission",
-    url: "https://skillmissionbihar.org/",
+    url: "https://www.biharskilldevelopmentmission.in/",
     category: "Scholarship & Education",
     categoryId: "scholarship-education",
     description: "Kushal Yuva Program (KYP) & skill training center registration portal in Bihar.",
@@ -1100,7 +1100,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "fin-epfo",
     name: "EPFO",
-    url: "https://www.epfindia.gov.in/",
+    url: "https://www.epfo.gov.in/",
     category: "Banking, PF, GST & Financial Services",
     categoryId: "banking-pf-gst",
     description: "Employees' Provident Fund Organisation portal for PF passbook, UAN & circulars.",
@@ -1109,7 +1109,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "fin-epfo-member",
     name: "EPFO Member Portal",
-    url: "https://unifiedportal-mem.epfindia.gov.in/",
+    url: "https://unifiedportal-mem.epfindia.gov.in/memberinterface/",
     category: "Banking, PF, GST & Financial Services",
     categoryId: "banking-pf-gst",
     description: "Activate UAN, update KYC, file online PF withdrawal claims & transfer accounts.",
@@ -1237,7 +1237,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "util-indianoil",
     name: "Indian Oil",
-    url: "https://iocl.com/",
+    url: "https://www.iocl.com/",
     category: "Electricity & Bill Payment",
     categoryId: "electricity-bills",
     description: "Indian Oil Corporation portal for Indane LPG, fuel stations & customer services.",
@@ -1403,7 +1403,7 @@ export const GOV_WEBSITES: GovWebsite[] = [
   {
     id: "other-indiacode",
     name: "India Code",
-    url: "https://www.indiacode.nic.in/",
+    url: "https://indiacode.gov.in/",
     category: "Complaints, RTI & Other Government Portals",
     categoryId: "complaints-rti-other",
     description: "Digital repository of all Central and State Acts, Bare Acts & Indian legislation.",
@@ -1658,6 +1658,9 @@ export type PortalDomainKind = "gov" | "official-body" | "verify";
 const OFFICIAL_BODY_DOMAINS = [
   "ibps.in",
   "sbi.co.in",
+  "sbi.bank.in",
+  "proteantech.in",
+  "biharskilldevelopmentmission.in",
   "biharboardonline.com",
   "biharboardonline.org",
   "ofssbihar.net",

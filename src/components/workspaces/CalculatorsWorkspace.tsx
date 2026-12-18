@@ -215,7 +215,13 @@ export function CalculatorsWorkspace({
               <div>
                 <label className="block text-xs font-semibold mb-1">GST Slab (%)</label>
                 <select value={gstRate} onChange={(e) => setGstRate(Number(e.target.value))} className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs">
-                  {[0, 5, 12, 18, 28, 40].map((r) => <option key={r} value={r}>{r}% GST</option>)}
+                  {[
+                    { r: 0, label: "0% GST (exempt / nil-rated)" },
+                    { r: 3, label: "3% GST (gold, silver & jewellery)" },
+                    { r: 5, label: "5% GST (merit rate)" },
+                    { r: 18, label: "18% GST (standard rate)" },
+                    { r: 40, label: "40% GST (de-merit / sin goods)" },
+                  ].map(({ r, label }) => <option key={r} value={r}>{label}</option>)}
                 </select>
               </div>
               <div>
@@ -240,7 +246,7 @@ export function CalculatorsWorkspace({
                 </div>
               ))}
             </div>}
-            <p className="text-[11px] text-[#64748B]">CGST + SGST split applies to intra-state sales; for inter-state sales the full GST amount is charged as IGST. Verify the applicable slab for your goods/service on the official GST portal.</p>
+            <p className="text-[11px] text-[#64748B]">CGST + SGST split applies to intra-state sales; for inter-state sales the full GST amount is charged as IGST. Rates follow the GST structure effective 22 September 2025 (5% merit, 18% standard, 40% de-merit; the old 12% and 28% slabs were removed). Verify the applicable slab for your goods/service on the official GST portal.</p>
           </div>
         );
       })()}

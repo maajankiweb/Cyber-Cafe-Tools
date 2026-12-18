@@ -89,7 +89,7 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "Correction in PAN Card",
         "desc": "Update name, date of birth, photo or father name",
-        "url": "https://www.pan.utiitsl.com/PAN/newAOpportunity.do"
+        "url": "https://www.pan.utiitsl.com/"
       },
       {
         "title": "Track PAN Application Status",
@@ -283,7 +283,7 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       },
       {
         "title": "PM Shram Yogi Maandhan Pension",
-        "desc": "Register for monthly Rs. 3,000 old age pension scheme",
+        "desc": "Contributory pension scheme — register and contribute monthly for Rs. 3,000/month pension from age 60",
         "url": "https://maandhan.in/"
       }
     ]
@@ -305,7 +305,7 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "OTP-Based e-KYC",
         "desc": "Mandatory annual e-KYC verification for farmers",
-        "url": "https://exlink.pmkisan.gov.in/aadharekyc.aspx"
+        "url": "https://pmkisan.gov.in/aadharekyc.aspx"
       },
       {
         "title": "New Farmer Registration",
@@ -346,7 +346,7 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "Unified Member Portal Login",
         "desc": "Online PF withdrawal, advance & KYC update",
-        "url": "https://unifiedportal-mem.epfindia.gov.in/"
+        "url": "https://unifiedportal-mem.epfindia.gov.in/memberinterface/"
       },
       {
         "title": "Track EPF Claim Status",
@@ -377,17 +377,17 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "Track Passport Status",
         "desc": "Check file number progress and police verification",
-        "url": "https://www.passportindia.gov.in/AppOnlineProject/statusTracker/trackStatusInpNew"
+        "url": "https://www.passportindia.gov.in/psp"
       },
       {
         "title": "Check PSK Appointment Availability",
         "desc": "View open appointment dates at nearest Seva Kendra",
-        "url": "https://www.passportindia.gov.in/AppOnlineProject/user/appointmentAvailability"
+        "url": "https://www.passportindia.gov.in/psp"
       },
       {
         "title": "Passport Fee Calculator",
         "desc": "Calculate fees for normal, tatkaal, minor & adult",
-        "url": "https://www.passportindia.gov.in/AppOnlineProject/fee/feeInput"
+        "url": "https://www.passportindia.gov.in/psp"
       },
       {
         "title": "Police Clearance Certificate (PCC)",
@@ -431,14 +431,14 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
     "id": "solar",
     "title": "PM Surya Ghar",
     "subtitle": "Muft Bijli Yojana",
-    "short_desc": "Apply ₹78,000 rooftop solar subsidy, calculate monthly electricity savings & track status.",
+    "short_desc": "Apply for up to ₹78,000 rooftop solar subsidy (₹30,000 for 1 kW, ₹60,000 for 2 kW, ₹78,000 for 3 kW+), calculate savings & track status.",
     "category": "utilities",
     "badge": "Solar",
     "iconBg": "#CA8A04",
     "sublinks": [
       {
         "title": "Apply Rooftop Solar Subsidy",
-        "desc": "Apply for up to Rs. 78,000 central solar subsidy",
+        "desc": "Apply for central subsidy up to Rs. 78,000 (Rs. 30,000/1 kW, Rs. 60,000/2 kW, Rs. 78,000/3 kW+)",
         "url": "https://pmsuryaghar.gov.in/"
       },
       {
@@ -470,7 +470,7 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "Search Ration Card Details",
         "desc": "Look up family ration card number & member list",
-        "url": "https://nfsa.gov.in/portal/ration_card_variant"
+        "url": "https://nfsa.gov.in/public/frmPublicGetMyRCDetails.aspx"
       },
       {
         "title": "State Food Portals Directory",
@@ -563,17 +563,17 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "New Udyam Registration",
         "desc": "Free online MSME enterprise registration with Aadhaar",
-        "url": "https://udyamregistration.gov.in/Government-India/Ministry-MSME-registration.htm"
+        "url": "https://udyamregistration.gov.in/"
       },
       {
         "title": "Print / Download Udyam Certificate",
         "desc": "Instant download of official Government MSME certificate",
-        "url": "https://udyamregistration.gov.in/Udyam_User/Udyam_Print_Certificate.aspx"
+        "url": "https://udyamregistration.gov.in/"
       },
       {
         "title": "Update / Edit Enterprise Details",
         "desc": "Add business activity, investment, NIC code & bank details",
-        "url": "https://udyamregistration.gov.in/Udyam_User/Udyam_Login.aspx"
+        "url": "https://udyamregistration.gov.in/"
       },
       {
         "title": "Verify Udyam Registration Number",
@@ -667,17 +667,17 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "Block Lost / Stolen Phone",
         "desc": "Blacklist phone IMEI across all Indian mobile operators",
-        "url": "https://www.ceir.gov.in/Request/CeirUserBlockRequestForm.jsp"
+        "url": "https://www.ceir.gov.in/"
       },
       {
         "title": "Unblock Found Mobile",
         "desc": "Restore blocked IMEI after recovering missing device",
-        "url": "https://www.ceir.gov.in/Request/CeirUserUnblockRequestForm.jsp"
+        "url": "https://www.ceir.gov.in/"
       },
       {
         "title": "Verify Genuine Phone IMEI",
         "desc": "Check if second-hand phone is genuine before purchase",
-        "url": "https://www.ceir.gov.in/Device/CeirIMEIVerification.jsp"
+        "url": "https://www.ceir.gov.in/"
       }
     ]
   },
@@ -706,20 +706,20 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
     "id": "sanitation",
     "title": "Swachh Bharat Mission",
     "subtitle": "Sanitation Portal",
-    "short_desc": "Apply ₹12,000 individual household latrine subsidy (IHHL) & track field inspection.",
+    "short_desc": "Apply for up to ₹12,000 individual household latrine incentive (IHHL) for eligible households & track field inspection.",
     "category": "welfare",
     "badge": "Sanitation",
     "iconBg": "#15803D",
     "sublinks": [
       {
         "title": "Apply for Latrine Subsidy (IHHL)",
-        "desc": "Online application for Rs. 12,000 household toilet aid",
-        "url": "https://sbm.gov.in/"
+        "desc": "Online application for up to Rs. 12,000 household toilet incentive for eligible households",
+        "url": "https://swachhbharatmission.ddws.gov.in/"
       },
       {
         "title": "Track Application Status",
         "desc": "Check inspection and payment disbursement status",
-        "url": "https://sbm.gov.in/"
+        "url": "https://swachhbharatmission.ddws.gov.in/"
       }
     ]
   },
@@ -968,7 +968,7 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
       {
         "title": "Bihar DElEd Official Portal",
         "desc": "DElEd entrance form, admit card & result",
-        "url": "https://www.deledbihar.com/"
+        "url": "https://www.bsebdeled.com/"
       },
       {
         "title": "OFSS Bihar (Inter Admission)",
@@ -1018,19 +1018,19 @@ export const PORTAL_SHORTCUTS: PortalShortcut[] = [
     "iconBg": "#0891B2",
     "sublinks": [
       {
-        "title": "Bihar Student Credit Card (MNSSBY)",
+        "title": "Bihar Student Credit Card (7 Nishchay)",
         "desc": "Apply for ₹4 Lakh education loan & Kushal Yuva Program",
         "url": "https://www.7nishchay-yuvaupmission.bihar.gov.in/"
       },
       {
         "title": "Bihar Post Matric Scholarship (PMS)",
         "desc": "SC/ST/BC/EBC scholarship registration & status",
-        "url": "https://pmsonline.bih.nic.in/"
+        "url": "https://pmsonline.bihar.gov.in/"
       },
       {
         "title": "Medhasoft Bihar Scholarship",
         "desc": "Matric/Inter 1st division Protsahan & Kanya Utthan Yojana",
-        "url": "https://medhasoft.bih.nic.in/"
+        "url": "https://medhasoft.bihar.gov.in/"
       },
       {
         "title": "Bihar Labour Card (BOCW)",

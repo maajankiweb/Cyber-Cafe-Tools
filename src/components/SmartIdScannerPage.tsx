@@ -846,19 +846,36 @@ export function SmartIdScannerPage() {
             <div className="flex-1 flex items-center justify-center py-2">
               {!hasImage ? (
                 <div
-                  className={`w-full ${activeSheet.aspectClass} bg-[var(--color-surface-muted)] border border-[var(--color-border-default)] rounded-[var(--radius-xs)] shadow-[var(--shadow-sheet)] p-6 flex flex-col items-center justify-center text-center gap-4`}
+                  className={`w-full ${activeSheet.aspectClass} bg-[var(--color-surface-muted)] border border-[var(--color-border-default)] rounded-[var(--radius-xs)] shadow-[var(--shadow-sheet)] p-[4%] flex flex-col items-center text-center ${
+                    sheetSize === "a4" ? "justify-start pt-[6%]" : "justify-center"
+                  }`}
+                  aria-label={`Empty ${activeSheet.label} preview — card slots shown at print arrangement`}
                 >
-                  <div className="grid grid-cols-2 gap-3 w-full max-w-[320px]">
-                    <div className="border-2 border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-xs)] py-6 px-2 text-[11px] font-semibold text-[var(--color-text-muted)]">
-                      Front CR80
-                      <span className="block text-[10px] font-normal mt-0.5">85.6 × 54 mm</span>
-                    </div>
-                    <div className="border-2 border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-xs)] py-6 px-2 text-[11px] font-semibold text-[var(--color-text-muted)]">
-                      Back CR80
-                      <span className="block text-[10px] font-normal mt-0.5">85.6 × 54 mm</span>
-                    </div>
+                  {/* Slot arrangement mirrors export geometry: A4 = side-by-side rows from top
+                      margin, 4x6 = front stacked above back centred, strip = side-by-side centred.
+                      Slot widths are the CR80 card width as a share of sheet width. */}
+                  <div
+                    className={
+                      sheetSize === "4x6"
+                        ? "flex w-full flex-col items-center gap-[6%]"
+                        : "flex w-full items-start justify-center gap-[4%]"
+                    }
+                  >
+                    {["Front CR80", "Back CR80"].map((slot) => (
+                      <div
+                        key={slot}
+                        style={{
+                          width:
+                            sheetSize === "4x6" ? "84%" : sheetSize === "a4" ? "41%" : "46%",
+                        }}
+                        className="flex aspect-[85.6/54] shrink-0 flex-col items-center justify-center border-2 border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-xs)] px-2 text-[11px] font-semibold text-[var(--color-text-muted)]"
+                      >
+                        {slot}
+                        <span className="block text-[10px] font-normal mt-0.5">85.6 × 54 mm</span>
+                      </div>
+                    ))}
                   </div>
-                  <p className="text-[12px] text-[var(--color-text-secondary)] max-w-xs">
+                  <p className="mt-4 text-[12px] text-[var(--color-text-secondary)] max-w-xs">
                     Upload Front and/or Back ID card photos on the left to generate a print-ready
                     300 DPI sheet.
                   </p>
@@ -944,7 +961,7 @@ export function SmartIdScannerPage() {
             </h3>
             <ul className="list-disc list-inside space-y-1.5">
               <li>Exact CR80 (85.6 × 54 mm) sizing calibrated for PVC &amp; laminate pouches</li>
-              <li>Side-by-side Front &amp; Back arrangement on A4, 4×6, or dual-card strip sheets</li>
+              <li>Front &amp; Back side-by-side on A4 and dual-card strip; stacked front-above-back on 4×6 photo paper</li>
               <li>Instant Brightness &amp; Contrast boost for dim WhatsApp camera scans</li>
               <li>Optional dashed cut marks for fast manual or trimmer cutting</li>
               <li>100% browser-based RAM processing with zero document upload</li>
