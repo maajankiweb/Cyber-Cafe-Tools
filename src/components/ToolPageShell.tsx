@@ -33,9 +33,9 @@ export function ToolPageShell({
   const h1Title = custom?.h1 ?? tool.title;
   const subtitle = custom?.subtitle ?? tool.description;
   const trustPills = custom?.trustPills ?? [
-    "100% In-Browser Private",
-    "Counter & Print Ready",
-    "Instant 2-Second Output",
+    "Runs In Your Browser",
+    "Counter Ready",
+    "Free, No Sign-Up",
   ];
 
   const aboutTitle = custom?.aboutTitle ?? `About ${tool.title}`;
@@ -399,7 +399,7 @@ export function ToolPageShell({
                   100% Client-Side Privacy &amp; Zero Server Storage Architecture
                 </h3>
                 <h4 className="text-[13.5px] font-bold text-[var(--color-text-primary)]">
-                  Local Browser RAM Processing (HTML5 Canvas &amp; WebAssembly)
+                  Local Browser Processing
                 </h4>
                 <p>
                   Unlike cloud-based converters that upload customer files to remote servers,{" "}
@@ -411,9 +411,9 @@ export function ToolPageShell({
                   Instant Memory Cleanup &amp; DPDP Compliance
                 </h4>
                 <p>
-                  Once you export your print sheet or close the browser tab, all temporary image
-                  buffers are automatically released. This zero-retention workflow aligns with
-                  modern Indian data privacy expectations for CSC and cyber café counters.
+                  Once you export your file or close the browser tab, temporary buffers are
+                  released. On a shared counter PC, also delete downloaded customer files from
+                  the Downloads folder after handing over the print.
                 </p>
               </div>
 

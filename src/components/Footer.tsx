@@ -114,7 +114,7 @@ export function Footer() {
             </li>
             <li>
               <Link href="/privacy-policy" className="hover:text-[var(--color-accent)] transition-colors">
-                Privacy Policy (15-Min Purge)
+                Privacy Policy
               </Link>
             </li>
             <li>

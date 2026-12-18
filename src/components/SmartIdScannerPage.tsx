@@ -67,7 +67,7 @@ const SHEET_SPECS: Record<
   },
   "single-cr80": {
     label: "Single CR80 (85.6 × 54 mm)",
-    sub: "CR80 Dual • 300 DPI",
+    sub: "Dual Card Strip 186 × 85 mm • 300 DPI",
     widthPx: 2200,
     heightPx: 1000,
     aspectClass: "aspect-[11/5] max-w-[540px]",
@@ -112,7 +112,7 @@ const TECH_SPECS = [
   { label: "ID Card Standard", value: "CR80 (85.6 × 54 mm)", badge: "ISO 7810" },
   { label: "Output Print Resolution", value: "300 DPI High-Res PNG", badge: "Print Sharp" },
   { label: "Supported Paper Sizes", value: "A4, 4×6 Photo, CR80", badge: "Epson / Canon" },
-  { label: "Perspective & Enhance", value: "Auto Crop, Bright & Contrast", badge: "Live Preview" },
+  { label: "Crop & Enhance", value: "Center-Crop, Bright & Contrast", badge: "Live Preview" },
   { label: "Privacy & Processing", value: "100% Client-Side RAM", badge: "Zero Upload" },
 ];
 
@@ -127,7 +127,7 @@ const FAQS = [
   },
   {
     q: "Which printers work best with the generated A4 and 4×6 sheets?",
-    a: "The exported 300 DPI PNG and direct browser Print layout are calibrated for Epson EcoTank (L3110/L3210/L805), Canon Pixma G-series, and HP Ink Tank printers.",
+    a: "Any inkjet or laser printer works. Print the PDF at 100% scale (Actual Size) with Fit to Page off, so card dimensions stay exact.",
   },
   {
     q: "Can I print both front and back sides on one page?",
@@ -143,7 +143,7 @@ const FAQS = [
   },
   {
     q: "Does it support both A4 and 4×6 photo paper?",
-    a: "Yes. You can switch between A4 Sheet (210 × 297 mm), 4×6 Photo Paper (102 × 152 mm), and Single CR80 Dual export anytime.",
+    a: "Yes. You can switch between A4 Sheet (210 × 297 mm), 4×6 Photo Paper (102 × 152 mm), and a dual-card strip export anytime.",
   },
 ];
 
@@ -158,7 +158,7 @@ const RELATED_TOOLS = [
   {
     slug: "pvc-auto-crop",
     title: "PVC Auto Crop",
-    desc: "Crop Aadhaar & PAN cards to exact size",
+    desc: "Manually crop Aadhaar & PAN cards to exact size",
     colorVar: "var(--color-accent)",
     bgVar: "var(--color-surface-strong)",
   },
@@ -172,7 +172,7 @@ const RELATED_TOOLS = [
   {
     slug: "image-compressor",
     title: "Image Compressor (KB)",
-    desc: "Compress photos to exact 20KB–50KB limits",
+    desc: "Compress photos toward 20KB–50KB targets",
     colorVar: "var(--color-badge-purple-text)",
     bgVar: "var(--color-badge-purple-bg)",
   },
@@ -201,41 +201,67 @@ export function SmartIdScannerPage() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const setSide = (side: "front" | "back", url: string, name: string) => {
+    if (side === "front") {
+      setFrontSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setFrontName(name);
+      setStatusMsg(`Front ID uploaded: ${name}`);
+    } else {
+      setBackSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setBackName(name);
+      setStatusMsg(`Back ID uploaded: ${name}`);
+    }
+  };
+
+  const acceptFile = async (side: "front" | "back", file: File) => {
+    const validTypes = ["image/jpeg", "image/png", "image/webp"];
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf && !validTypes.includes(file.type)) {
+      setErrorMsg("Unsupported file format. Upload a JPG, PNG, WEBP image, or PDF under 25 MB.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setErrorMsg("File exceeds 25 MB. Choose a smaller file.");
+      return;
+    }
+    setErrorMsg(null);
+    if (!isPdf) {
+      setSide(side, URL.createObjectURL(file), file.name);
+      return;
+    }
+    try {
+      const { getPdfJs, renderPdfPageToCanvas } = await import("@/lib/pdfjs");
+      const pdfjs = await getPdfJs();
+      const pdfTask = pdfjs.getDocument({ data: await file.arrayBuffer() });
+      const pdfDoc = await pdfTask.promise;
+      const rendered = await renderPdfPageToCanvas(pdfDoc, 1, 3);
+      const pages = pdfDoc.numPages;
+      await pdfTask.destroy();
+      setSide(side, rendered.toDataURL("image/jpeg", 0.92), file.name);
+      if (pages > 1) {
+        setStatusMsg(`Loaded page 1 of ${pages} from ${file.name}. Use PVC Auto Crop to crop card regions.`);
+      }
+    } catch (err: unknown) {
+      const name = (err as { name?: string })?.name;
+      setErrorMsg(
+        name === "PasswordException"
+          ? "This PDF is password-protected. Use the PVC Auto Crop tool to unlock it."
+          : "Could not read that PDF. Try an image instead."
+      );
+    }
+  };
+
   const handleFileChange =
     (side: "front" | "back") => (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) return;
-
-      const validTypes = ["image/jpeg", "image/png", "image/webp"];
-      if (!validTypes.includes(file.type)) {
-        setErrorMsg(
-          "Unsupported file format. Upload a JPG, PNG, or WEBP image under 15 MB."
-        );
-        return;
-      }
-      if (file.size > 15 * 1024 * 1024) {
-        setErrorMsg("File exceeds 15 MB. Choose a smaller image.");
-        return;
-      }
-
-      setErrorMsg(null);
-      const url = URL.createObjectURL(file);
-
-      if (side === "front") {
-        setFrontSrc((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setFrontName(file.name);
-        setStatusMsg(`Front ID uploaded: ${file.name}`);
-      } else {
-        setBackSrc((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setBackName(file.name);
-        setStatusMsg(`Back ID uploaded: ${file.name}`);
-      }
+      e.target.value = "";
+      if (file) void acceptFile(side, file);
     };
 
   const clearSide = (side: "front" | "back") => {
@@ -273,9 +299,8 @@ export function SmartIdScannerPage() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const rootStyles = getComputedStyle(document.documentElement);
-    const paperColor = rootStyles.getPropertyValue("--color-surface-muted").trim() || "white";
-    const cutLineColor = rootStyles.getPropertyValue("--color-border-input").trim() || "gray";
+    const paperColor = "#ffffff";
+    const cutLineColor = "#94a3b8";
 
     const sheet = SHEET_SPECS[sheetSize];
     canvas.width = sheet.widthPx;
@@ -314,7 +339,21 @@ export function SmartIdScannerPage() {
 
         const drawSlot = (img: HTMLImageElement | null, x: number, y: number, w: number, h: number) => {
           if (!img) return;
-          ctx.drawImage(img, x, y, w, h);
+          // Center-crop to card ratio instead of stretching the scan.
+          const targetRatio = w / h;
+          const srcRatio = img.width / img.height;
+          let sw = img.width;
+          let sh = img.height;
+          let sx = 0;
+          let sy = 0;
+          if (srcRatio > targetRatio) {
+            sw = img.height * targetRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / targetRatio;
+            sy = (img.height - sh) / 2;
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
           if (showCutMarks) {
             ctx.save();
             ctx.filter = "none";
@@ -329,17 +368,18 @@ export function SmartIdScannerPage() {
         if (sheetSize === "a4") {
           const startX = Math.max(80, Math.round((canvas.width - (cardW * 2 + gapPx)) / 2));
           for (let row = 0; row < copies; row++) {
-            const y = marginPx + 120 + row * (cardH + gapPx);
+            const y = marginPx + row * (cardH + gapPx);
             if (y + cardH > canvas.height - 60) break;
             if (fImg) drawSlot(fImg, startX, y, cardW, cardH);
             if (bImg) drawSlot(bImg, startX + cardW + gapPx, y, cardW, cardH);
           }
         } else if (sheetSize === "4x6") {
-          const scaledW = Math.min(cardW, canvas.width - marginPx * 2);
-          const scaledH = Math.round(scaledW * (preset.heightMm / preset.widthMm));
-          const x = Math.round((canvas.width - scaledW) / 2);
-          if (fImg) drawSlot(fImg, x, marginPx + 60, scaledW, scaledH);
-          if (bImg) drawSlot(bImg, x, marginPx + 60 + scaledH + gapPx, scaledW, scaledH);
+          // Exact CR80 size stacked on 4x6 portrait.
+          const x = Math.round((canvas.width - cardW) / 2);
+          const totalH = fImg && bImg ? cardH * 2 + gapPx : cardH;
+          const topY = Math.max(marginPx, Math.round((canvas.height - totalH) / 2));
+          if (fImg) drawSlot(fImg, x, topY, cardW, cardH);
+          if (bImg) drawSlot(bImg, x, topY + (fImg ? cardH + gapPx : 0), cardW, cardH);
         } else {
           const startX = Math.round((canvas.width - (cardW * 2 + 80)) / 2);
           const y = Math.round((canvas.height - cardH) / 2);
@@ -366,14 +406,41 @@ export function SmartIdScannerPage() {
     const canvas = canvasRef.current;
     if (!canvas || (!frontSrc && !backSrc)) return;
     setIsExporting(true);
-    try {
+    canvas.toBlob((blob) => {
+      setIsExporting(false);
+      if (!blob) {
+        setErrorMsg("Could not create the PNG. Try smaller images.");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.download = `smart-id-card-${sheetSize}-300dpi.png`;
-      a.href = canvas.toDataURL("image/png");
+      a.href = url;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       setStatusMsg("300 DPI print sheet downloaded.");
-    } finally {
-      setIsExporting(false);
+    }, "image/png");
+  };
+
+  const handlePrint = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || (!frontSrc && !backSrc)) return;
+    try {
+      const { jsPDF } = await import("jspdf");
+      const wMm = (canvas.width / 300) * 25.4;
+      const hMm = (canvas.height / 300) * 25.4;
+      const doc = new jsPDF({
+        orientation: wMm > hMm ? "landscape" : "portrait",
+        unit: "mm",
+        format: [wMm, hMm],
+      });
+      doc.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, wMm, hMm);
+      doc.autoPrint();
+      const win = window.open(doc.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) setErrorMsg("Print window was blocked. Allow pop-ups or download the PNG.");
+      else setStatusMsg("Opened print sheet. Print at 100% scale.");
+    } catch {
+      setErrorMsg("Could not prepare the print sheet. Download the PNG instead.");
     }
   };
 
@@ -400,7 +467,7 @@ export function SmartIdScannerPage() {
         </h1>
 
         <p className="text-xs sm:text-sm text-[var(--color-text-secondary)] max-w-2xl mx-auto leading-relaxed">
-          Crop, brighten, align, and arrange front &amp; back Aadhaar, PAN, Voter ID, or Driving
+          Center-crop, brighten, and arrange front &amp; back Aadhaar, PAN, Voter ID, or Driving
           Licence scans on calibrated A4 or 4×6 print sheets — 100% private in your browser.
         </p>
 
@@ -418,7 +485,7 @@ export function SmartIdScannerPage() {
             <span className="text-[var(--color-border-strong)]" aria-hidden="true">•</span>
             <span className="inline-flex items-center gap-1.5">
               <Check className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
-              Epson &amp; Canon Calibrated
+              Print at 100% Scale
             </span>
           </div>
         </div>
@@ -437,6 +504,20 @@ export function SmartIdScannerPage() {
       {/* 2. Interactive Two-Column Workspace */}
       <section
         aria-label="Smart ID Card Scanner Workspace"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const files = Array.from(e.dataTransfer.files || []);
+          if (!frontSrc && files[0]) void acceptFile("front", files[0]);
+          if (files[frontSrc ? 0 : 1]) void acceptFile("back", files[frontSrc ? 0 : 1]);
+        }}
+        onPaste={(e) => {
+          const item = Array.from(e.clipboardData?.items || []).find((i) =>
+            i.type.startsWith("image/")
+          );
+          const file = item?.getAsFile();
+          if (file) void acceptFile(frontSrc ? "back" : "front", file);
+        }}
         className="bg-[var(--color-surface-muted)] border border-[var(--color-border-default)] rounded-[var(--radius-lg)] shadow-[var(--shadow-1)] overflow-hidden"
       >
         {/* Top Stepper Tabs */}
@@ -454,7 +535,12 @@ export function SmartIdScannerPage() {
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    document
+                      .getElementById(`smart-id-${tab.id}`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }}
                   className={`px-3.5 py-2 rounded-[var(--radius-xs)] text-[12px] font-bold active:scale-[0.98] transition-all duration-[var(--motion-instant)] ${
                     isActive
                       ? "bg-[var(--color-accent)] text-[var(--color-on-accent)] shadow-[var(--shadow-3)]"
@@ -501,14 +587,14 @@ export function SmartIdScannerPage() {
           {/* Left Controls Column */}
           <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[var(--color-border-default)] p-4 sm:p-5 space-y-5 no-print">
             {/* Step 1: Upload Front & Back */}
-            <div className="space-y-2.5">
+            <div className="space-y-2.5" id="smart-id-setup">
               <div className="flex items-center justify-between">
                 <h2 className="text-[12.8px] font-bold text-[var(--color-text-primary)] flex items-center gap-1.5">
                   <Upload className="w-4 h-4 text-[var(--color-accent)]" aria-hidden="true" />
                   <span>1. Upload ID Card (Front &amp; Back)</span>
                 </h2>
                 <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                  JPG / PNG
+                  JPG / PNG / PDF
                 </span>
               </div>
 
@@ -528,7 +614,7 @@ export function SmartIdScannerPage() {
                     </span>
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
                       onChange={handleFileChange("front")}
                       aria-label="Upload Front Side ID Card"
                       className="sr-only"
@@ -561,7 +647,7 @@ export function SmartIdScannerPage() {
                     </span>
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
                       onChange={handleFileChange("back")}
                       aria-label="Upload Back Side ID Card"
                       className="sr-only"
@@ -610,7 +696,7 @@ export function SmartIdScannerPage() {
             </div>
 
             {/* Step 3: Print Sheet & Controls */}
-            <div className="space-y-3 pt-3 border-t border-[var(--color-border-default)]">
+            <div className="space-y-3 pt-3 border-t border-[var(--color-border-default)]" id="smart-id-layout">
               <h2 className="text-[12.8px] font-bold text-[var(--color-text-primary)] flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-[var(--color-accent)]" aria-hidden="true" />
                 <span>3. Print Sheet &amp; Enhancement</span>
@@ -631,7 +717,7 @@ export function SmartIdScannerPage() {
                 >
                   <option value="a4">A4 Sheet (210 × 297 mm)</option>
                   <option value="4x6">4×6 Photo Paper (102 × 152 mm)</option>
-                  <option value="single-cr80">Single CR80 Dual Layout</option>
+                  <option value="single-cr80">Dual Card Strip (186 × 85 mm)</option>
                 </select>
               </div>
 
@@ -669,7 +755,7 @@ export function SmartIdScannerPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3" id="smart-id-enhance">
                 <div>
                   <div className="flex justify-between text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">
                     <label htmlFor="brightness-range">Brightness</label>
@@ -726,11 +812,16 @@ export function SmartIdScannerPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab("enhance")}
+                onClick={() => {
+                  setActiveTab("enhance");
+                  document
+                    .getElementById("smart-id-enhance")
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }}
                 className="flex-1 py-2 rounded-[var(--radius-xs)] bg-[var(--color-text-primary)] hover:bg-[var(--color-text-tertiary)] active:scale-[0.98] text-[var(--color-on-accent)] text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 transition-all"
               >
                 <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
-                Auto-Align Preview
+                Enhance &amp; Export
               </button>
             </div>
           </div>
@@ -784,7 +875,7 @@ export function SmartIdScannerPage() {
             <div className="pt-3 border-t border-[var(--color-border-default)] flex flex-wrap items-center justify-between gap-3 no-print">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
                 <ShieldCheck className="w-4 h-4 text-[var(--color-accent)]" aria-hidden="true" />
-                <span>Processed locally in browser RAM</span>
+                <span>{statusMsg || "Processed locally in browser RAM"}</span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -804,7 +895,7 @@ export function SmartIdScannerPage() {
                 <button
                   type="button"
                   disabled={!hasImage || isRendering}
-                  onClick={() => window.print()}
+                  onClick={() => void handlePrint()}
                   className="px-4 py-2.5 rounded-[var(--radius-xs)] bg-[var(--color-text-primary)] hover:bg-[var(--color-text-tertiary)] active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none text-[var(--color-on-accent)] text-[12px] font-bold inline-flex items-center gap-1.5 transition-all"
                 >
                   <Printer className="w-4 h-4" aria-hidden="true" />
@@ -853,7 +944,7 @@ export function SmartIdScannerPage() {
             </h3>
             <ul className="list-disc list-inside space-y-1.5">
               <li>Exact CR80 (85.6 × 54 mm) sizing calibrated for PVC &amp; laminate pouches</li>
-              <li>Side-by-side Front &amp; Back arrangement on A4, 4×6, or Single CR80 sheets</li>
+              <li>Side-by-side Front &amp; Back arrangement on A4, 4×6, or dual-card strip sheets</li>
               <li>Instant Brightness &amp; Contrast boost for dim WhatsApp camera scans</li>
               <li>Optional dashed cut marks for fast manual or trimmer cutting</li>
               <li>100% browser-based RAM processing with zero document upload</li>

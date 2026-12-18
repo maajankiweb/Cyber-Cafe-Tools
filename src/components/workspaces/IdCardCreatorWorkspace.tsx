@@ -208,6 +208,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
   const [codeImg, setCodeImg] = useState<HTMLImageElement | null>(null);
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   const frontCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -234,7 +235,16 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
     target: "photo" | "logo"
   ) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStatusMsg("Unsupported file. Upload a JPG, PNG, or WEBP image.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setStatusMsg("File exceeds 15 MB. Choose a smaller image.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = reader.result as string;
@@ -248,8 +258,10 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
           setLogoImg(img);
         }
       };
+      img.onerror = () => setStatusMsg("Could not read that image. Try another JPG or PNG.");
       img.src = dataUrl;
     };
+    reader.onerror = () => setStatusMsg("Could not read that file.");
     reader.readAsDataURL(file);
   };
 
@@ -259,6 +271,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
     const generateCode = async () => {
       if (codeType === "none") {
         setCodeImg(null);
+        setCodeError(null);
         return;
       }
       try {
@@ -290,8 +303,16 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
           };
           img.src = tempCanvas.toDataURL("image/png");
         }
+        if (!cancelled) setCodeError(null);
       } catch {
-        if (!cancelled) setCodeImg(null);
+        if (!cancelled) {
+          setCodeImg(null);
+          setCodeError(
+            codeType === "barcode"
+              ? "Barcode could not be generated from this ID number. Use letters, numbers, and hyphens only."
+              : "QR code could not be generated. Shorten the ID/name/organization text."
+          );
+        }
       }
     };
     generateCode();
@@ -300,10 +321,10 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
     };
   }, [codeType, idNumber, holderName, orgName, phone]);
 
-  // Draw Front & Back CR-80 cards at 300 DPI (54x86 mm -> 638x1016 px vertical, or 1016x638 horizontal)
+  // Draw Front & Back CR-80 cards at 300 DPI (54x85.6 mm -> 638x1011 px vertical, or 1011x638 horizontal)
   const drawCards = useCallback(() => {
-    const W = orientation === "vertical" ? 638 : 1016;
-    const H = orientation === "vertical" ? 1016 : 638;
+    const W = orientation === "vertical" ? 638 : 1011;
+    const H = orientation === "vertical" ? 1011 : 638;
 
     const front = frontCanvasRef.current;
     if (front) {
@@ -330,7 +351,8 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
             ctx.fillStyle = "rgb(255, 255, 255)";
             ctx.fill();
             ctx.clip();
-            ctx.drawImage(logoImg, 34, 46, 104, 104);
+            const lScale = Math.max(104 / logoImg.width, 104 / logoImg.height);
+            ctx.drawImage(logoImg, 34 + (104 - logoImg.width * lScale) / 2, 46 + (104 - logoImg.height * lScale) / 2, logoImg.width * lScale, logoImg.height * lScale);
             ctx.restore();
           }
 
@@ -427,7 +449,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
           ctx.lineTo(W - 44, 948);
           ctx.stroke();
         } else {
-          // Horizontal layout (1016 x 638)
+          // Horizontal layout (1011 x 638)
           ctx.fillStyle = theme.primaryRgb;
           ctx.fillRect(0, 0, W, 136);
           ctx.fillStyle = theme.accentRgb;
@@ -440,7 +462,8 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
             ctx.fillStyle = "rgb(255, 255, 255)";
             ctx.fill();
             ctx.clip();
-            ctx.drawImage(logoImg, 36, 24, 88, 88);
+            const lScale = Math.max(88 / logoImg.width, 88 / logoImg.height);
+            ctx.drawImage(logoImg, 36 + (88 - logoImg.width * lScale) / 2, 24 + (88 - logoImg.height * lScale) / 2, logoImg.width * lScale, logoImg.height * lScale);
             ctx.restore();
           }
 
@@ -496,10 +519,10 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
           ctx.textAlign = "left";
           ctx.fillStyle = "rgb(15, 23, 42)";
           ctx.font = "bold 38px sans-serif";
-          ctx.fillText(holderName, 320, 224, W - 360);
+          ctx.fillText(holderName || "Candidate Name", 320, 224, W - 360);
           ctx.fillStyle = theme.primaryRgb;
           ctx.font = "bold 24px sans-serif";
-          ctx.fillText(roleOrClass, 320, 266, W - 360);
+          ctx.fillText(roleOrClass || "Designation / Class", 320, 266, W - 360);
 
           ctx.fillStyle = "rgb(51, 65, 85)";
           ctx.font = "600 22px sans-serif";
@@ -558,17 +581,38 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
         ctx.fillText("Residential / Campus Address:", 44, 152);
         ctx.fillStyle = "rgb(51, 65, 85)";
         ctx.font = "500 21px sans-serif";
-        ctx.fillText(address, 44, 190, W - 88);
+        const wrap = (text: string, maxW: number): string[] => {
+          const out: string[] = [];
+          text.split("\n").forEach((para) => {
+            let line = "";
+            para.split(/\s+/).forEach((word) => {
+              const test = line ? `${line} ${word}` : word;
+              if (ctx.measureText(test).width > maxW && line) {
+                out.push(line);
+                line = word;
+              } else {
+                line = test;
+              }
+            });
+            if (line) out.push(line);
+          });
+          return out;
+        };
+        const addrLines = wrap(address, W - 88).slice(0, 2);
+        addrLines.forEach((line, i) => ctx.fillText(line, 44, 190 + i * 30));
+        const instrY = 190 + addrLines.length * 30 + 40;
 
         ctx.fillStyle = "rgb(15, 23, 42)";
         ctx.font = "bold 22px sans-serif";
-        ctx.fillText("Instructions:", 44, 260);
+        ctx.fillText("Instructions:", 44, instrY);
         ctx.fillStyle = "rgb(51, 65, 85)";
         ctx.font = "500 20px sans-serif";
-        const lines = backInstructions.split("\n");
-        lines.forEach((line, idx) => {
-          ctx.fillText(line.slice(0, 64), 44, 300 + idx * 38, W - 88);
-        });
+        const maxInstrLines = Math.max(0, Math.floor((H - 300 - (instrY + 40)) / 34));
+        wrap(backInstructions, W - 88)
+          .slice(0, maxInstrLines)
+          .forEach((line, idx) => {
+            ctx.fillText(line, 44, instrY + 40 + idx * 34);
+          });
 
         if (codeImg) {
           const cx = W / 2;
@@ -620,7 +664,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
     const canvas = side === "front" ? frontCanvasRef.current : backCanvasRef.current;
     if (!canvas) return;
     const link = document.createElement("a");
-    link.download = `${holderName.replace(/\s+/g, "_") || "id-card"}-${side}.png`;
+    link.download = `${holderName.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "") || "id-card"}-${side}.png`;
     link.href = canvas.toDataURL("image/png");
     link.click();
     setStatusMsg(`Downloaded ${side.toUpperCase()} card PNG at 300 DPI.`);
@@ -647,8 +691,9 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
         pdf.addImage(frontData, "PNG", startX, startY, cardW, cardH);
         pdf.addImage(backData, "PNG", startX + cardW + gap, startY, cardW, cardH);
       } else {
-        const cols = orientation === "vertical" ? 3 : 2;
-        const startX = (210 - (cols * cardW + (cols - 1) * gap)) / 2;
+        const cols = copiesOnA4 === 1 ? 1 : orientation === "vertical" ? 3 : 2;
+        const usedCols = Math.min(cols, copiesOnA4);
+        const startX = (210 - (usedCols * cardW + (usedCols - 1) * gap)) / 2;
         for (let i = 0; i < copiesOnA4; i++) {
           const col = i % cols;
           const row = Math.floor(i / cols);
@@ -660,12 +705,14 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
 
       if (action === "print") {
         pdf.autoPrint();
-        window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
-        setStatusMsg("Opened A4 print-ready sheet in a new tab.");
+        const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+        setStatusMsg(win ? "Opened A4 print-ready sheet in a new tab. Print at 100% scale." : "Print window was blocked. Allow pop-ups or download the PDF.");
       } else {
-        pdf.save(`${holderName.replace(/\s+/g, "_") || "id-card"}-a4-sheet.pdf`);
-        setStatusMsg("Saved A4 PDF sheet (300 DPI calibrated).");
+        pdf.save(`${holderName.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "") || "id-card"}-a4-sheet.pdf`);
+        setStatusMsg("Saved A4 PDF sheet at exact CR80 size.");
       }
+    } catch {
+      setStatusMsg("Could not create the PDF. Try downloading the PNG instead.");
     } finally {
       setIsExporting(false);
     }
@@ -759,7 +806,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
                       : "bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)] border-[var(--color-border-default)]"
                   }`}
                 >
-                  Vertical 54×86
+                  Vertical 54×85.6
                 </button>
                 <button
                   type="button"
@@ -770,7 +817,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
                       : "bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)] border-[var(--color-border-default)]"
                   }`}
                 >
-                  Horizontal 86×54
+                  Horizontal 85.6×54
                 </button>
               </div>
             </div>
@@ -807,7 +854,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
               </span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
                 onChange={(e) => handleImageUpload(e, "photo")}
               />
@@ -819,7 +866,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
               </span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
                 onChange={(e) => handleImageUpload(e, "logo")}
               />
@@ -829,10 +876,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
           {/* Organization & Holder Details */}
           <div className="space-y-2.5">
             <div>
-              <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+              <label htmlFor="id-org" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                 Organization / School Name
               </label>
               <input
+                id="id-org"
                 type="text"
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
@@ -841,10 +889,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-subtitle" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   Subtitle / Affiliation
                 </label>
                 <input
+                  id="id-subtitle"
                   type="text"
                   value={orgSubtitle}
                   onChange={(e) => setOrgSubtitle(e.target.value)}
@@ -852,10 +901,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-title" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   Card Title Badge
                 </label>
                 <input
+                  id="id-title"
                   type="text"
                   value={cardTitle}
                   onChange={(e) => setCardTitle(e.target.value)}
@@ -866,10 +916,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-holder" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   Holder Full Name
                 </label>
                 <input
+                  id="id-holder"
                   type="text"
                   value={holderName}
                   onChange={(e) => setHolderName(e.target.value)}
@@ -877,10 +928,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-role" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   Class / Designation
                 </label>
                 <input
+                  id="id-role"
                   type="text"
                   value={roleOrClass}
                   onChange={(e) => setRoleOrClass(e.target.value)}
@@ -891,10 +943,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-number" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   ID Number
                 </label>
                 <input
+                  id="id-number"
                   type="text"
                   value={idNumber}
                   onChange={(e) => setIdNumber(e.target.value)}
@@ -902,10 +955,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-dob" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   DOB / Validity
                 </label>
                 <input
+                  id="id-dob"
                   type="text"
                   value={dobOrValid}
                   onChange={(e) => setDobOrValid(e.target.value)}
@@ -916,10 +970,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-phone" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   Phone Number
                 </label>
                 <input
+                  id="id-phone"
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -927,10 +982,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+                <label htmlFor="id-blood" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                   Blood Group
                 </label>
                 <input
+                  id="id-blood"
                   type="text"
                   value={bloodGroup}
                   onChange={(e) => setBloodGroup(e.target.value)}
@@ -940,10 +996,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
+              <label htmlFor="id-address" className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">
                 Address
               </label>
               <input
+                id="id-address"
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
@@ -997,6 +1054,11 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
               </div>
             </div>
 
+            {codeError && (
+              <p role="alert" className="text-xs font-semibold text-[#DC2626]">
+                {codeError}
+              </p>
+            )}
             <label className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)] cursor-pointer">
               <input
                 type="checkbox"
@@ -1024,7 +1086,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text-primary)]">
               <CreditCard className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
-              Live CR-80 300 DPI Preview ({orientation === "vertical" ? "54×86 mm" : "86×54 mm"})
+              Live CR-80 300 DPI Preview ({orientation === "vertical" ? "54×85.6 mm" : "85.6×54 mm"})
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)] cursor-pointer">
@@ -1092,7 +1154,7 @@ export function IdCardCreatorWorkspace({ mode = "pro" }: { mode?: IdCreatorMode 
           {/* Bottom Export Bar */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-4">
             <p className="text-xs text-[var(--color-text-muted)]">
-              {statusMsg || "100% Client-Side • Exact CR-80 300 DPI Print Scale"}
+              {statusMsg || "Sample template loaded — edit every field before printing • Exact CR80 size"}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button

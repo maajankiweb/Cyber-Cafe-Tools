@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { ALL_TOOLS } from "@/data/tools";
+import { SITE_URL } from "@/lib/site";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://cybercafetools.in";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();

@@ -41,38 +41,63 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
     mode === "4x6"
       ? [
           { id: "1-full", label: "1 Full (4×6)" },
-          { id: "2-split", label: "2 Split (3×4)" },
-          { id: "4-wallet", label: "4 Wallets (2×3)" },
+          { id: "2-split", label: "2 Split" },
+          { id: "4-wallet", label: "4 Wallets" },
           { id: "6-mini", label: "6 Mini Prints" },
         ]
       : [
           { id: "1-full", label: "1 Full A4" },
           { id: "2-a5", label: "2 A5 Prints" },
-          { id: "4-grid", label: "4 (4×6) Grid" },
+          { id: "4-grid", label: "4 Grid" },
           { id: "6-grid", label: "6 Multi-Grid" },
           { id: "9-grid", label: "9 Wallet Grid" },
         ];
 
-  const loadFiles = useCallback((files: FileList | File[]) => {
-    Array.from(files)
-      .slice(0, 9)
-      .forEach((file) => {
-        if (!file.type.startsWith("image/")) return;
+  const loadFiles = useCallback(
+    (files: FileList | File[]) => {
+      const maxPhotos = mode === "4x6" ? 6 : 9;
+      const incoming = Array.from(files);
+      const room = Math.max(0, maxPhotos - photos.length);
+      if (room === 0) {
+        setStatusMsg(`Sheet is full (${maxPhotos} photos max). Remove a photo first.`);
+        return;
+      }
+      let rejected = 0;
+      let accepted = 0;
+      incoming.forEach((file) => {
+        const okType = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
+        if (!okType || file.size > 15 * 1024 * 1024 || accepted >= room) {
+          rejected++;
+          return;
+        }
+        accepted++;
         const reader = new FileReader();
         reader.onload = () => {
           const src = reader.result as string;
           const img = new Image();
-          img.onload = () => {
-            setPhotos((prev) => [
-              ...prev.slice(0, 8),
-              { id: `${Date.now()}-${Math.random()}`, name: file.name, img, src },
-            ]);
-          };
+          img.onload = () =>
+            setPhotos((prev) =>
+              prev.length >= maxPhotos
+                ? prev
+                : [...prev, { id: `${Date.now()}-${Math.random()}`, name: file.name, img, src }]
+            );
+          img.onerror = () =>
+            setStatusMsg(`Could not read "${file.name}". Use a JPG, PNG, or WEBP photo.`);
           img.src = src;
         };
+        reader.onerror = () => setStatusMsg(`Could not read "${file.name}".`);
         reader.readAsDataURL(file);
       });
-  }, []);
+      if (rejected > 0) {
+        setStatusMsg(
+          `${rejected} file(s) skipped: only JPG/PNG/WEBP under 15 MB, up to ${maxPhotos} photos.`
+        );
+      } else if (accepted > 0) {
+        setStatusMsg("");
+      }
+    },
+    [mode, photos.length]
+  );
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -131,9 +156,11 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
     const availW = W - pad * 2 - gap * (cols - 1);
     const cellW = availW / cols;
     const maxAvailH = H - pad * 2 - gap * (rows - 1);
+    // Top-aligned: keep each cell at most 2:3 (4x6 ratio) and leave the
+    // remaining paper blank at the bottom instead of stretching cells.
     const cellH =
-      mode === "a4" && topAligned && rows === 1 && layout === "1-full"
-        ? maxAvailH
+      mode === "a4" && topAligned
+        ? Math.min(maxAvailH / rows, cellW * 1.5)
         : maxAvailH / rows;
 
     for (let i = 0; i < totalSlots; i++) {
@@ -173,15 +200,28 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
 
   const exportJpg = () => {
     if (!canvasRef.current || photos.length === 0) return;
-    const link = document.createElement("a");
-    link.download = `${mode}-photo-sheet-300dpi.jpg`;
-    link.href = canvasRef.current.toDataURL("image/jpeg", 0.95);
-    link.click();
-    setStatusMsg("Downloaded 300 DPI JPG print sheet.");
+    canvasRef.current.toBlob(
+      (blob) => {
+        if (!blob) {
+          setStatusMsg("Could not create the JPG. Try fewer/smaller photos.");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.download = `${mode}-photo-sheet-300dpi.jpg`;
+        link.href = url;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatusMsg("Downloaded 300 DPI JPG print sheet.");
+      },
+      "image/jpeg",
+      0.95
+    );
   };
 
   const exportPdf = (printNow: boolean) => {
     if (!canvasRef.current || photos.length === 0) return;
+    try {
     const format = mode === "4x6" ? [101.6, 152.4] : "a4";
     const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format });
     const wMm = mode === "4x6" ? 101.6 : 210;
@@ -189,11 +229,18 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
     pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, wMm, hMm);
     if (printNow) {
       pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
-      setStatusMsg("Opened calibrated sheet for printing.");
+      const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      setStatusMsg(
+        win
+          ? "Opened calibrated sheet for printing. Print at 100% scale."
+          : "Print window was blocked. Allow pop-ups or download the PDF."
+      );
     } else {
       pdf.save(`${mode}-photo-sheet.pdf`);
       setStatusMsg("Downloaded true-scale PDF sheet.");
+    }
+    } catch {
+      setStatusMsg("Could not create the PDF. Try downloading the JPG instead.");
     }
   };
 
@@ -231,15 +278,20 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             multiple
             className="sr-only"
-            onChange={(e) => e.target.files && loadFiles(e.target.files)}
+            onChange={(e) => { if (e.target.files) loadFiles(e.target.files); e.target.value = ""; }}
           />
+          {statusMsg && (
+            <p role="alert" className="mt-4 text-xs font-semibold text-[var(--color-error-text)]">
+              {statusMsg}
+            </p>
+          )}
           <p className="mt-5 text-xs text-[var(--color-text-muted)]">
             {mode === "4x6"
               ? "Fits 1 Full, 2 Split, 4 Wallets, or 6 Mini Prints • 300 DPI Export"
-              : "1 Full A4, 2 A5, 4 (4×6), or Custom Multi-Grid • 300 DPI Output"}
+              : "1 Full A4, 2 A5, 4 Grid, or Custom Multi-Grid • 300 DPI Output"}
           </p>
         </div>
       </div>
@@ -248,6 +300,11 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
 
   return (
     <div
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files) loadFiles(e.dataTransfer.files);
+      }}
       className={
         isFullscreen
           ? "fixed inset-0 z-50 flex flex-col bg-[var(--color-surface-muted)] overflow-y-auto"
@@ -273,10 +330,10 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             multiple
             className="sr-only"
-            onChange={(e) => e.target.files && loadFiles(e.target.files)}
+            onChange={(e) => { if (e.target.files) loadFiles(e.target.files); e.target.value = ""; }}
           />
           <button
             type="button"
@@ -308,6 +365,7 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
                 <button
                   key={p.id}
                   type="button"
+                  aria-pressed={layout === p.id}
                   onClick={() => setLayout(p.id)}
                   className={`rounded-[var(--radius-md)] px-2.5 py-2 text-xs font-medium border text-left transition-colors ${
                     layout === p.id
@@ -358,6 +416,7 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
             </div>
             <input
               type="range"
+              aria-label="Outer margin in millimetres"
               min={0}
               max={15}
               value={borderMm}
@@ -402,7 +461,7 @@ export function MultiPhotoSheetWorkspace({ mode = "4x6" }: { mode?: SheetMode })
                     type="button"
                     aria-label={`Remove ${p.name}`}
                     onClick={() => setPhotos((prev) => prev.filter((item) => item.id !== p.id))}
-                    className="absolute top-1 right-1 rounded-full bg-[var(--color-surface-base)]/75 p-1 text-[var(--color-on-accent)] opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute top-1 right-1 rounded-full bg-[var(--color-surface-base)]/75 p-1 text-[var(--color-on-accent)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>

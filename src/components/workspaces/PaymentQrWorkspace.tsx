@@ -130,21 +130,41 @@ export function PaymentQrWorkspace() {
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [formError, setFormError] = useState("");
   const isValidVpa = /^[\w.-]+@[\w.-]+$/.test(vpa.trim());
+  const amountNum = amount.trim() ? Number(amount) : NaN;
+  const amountError = amount.trim()
+    ? !Number.isFinite(amountNum) || amountNum <= 0
+      ? "Fixed amount must be more than ₹0, or leave it blank for any amount."
+      : amountNum > 100000
+      ? "Fixed amount looks too large for a counter QR (over ₹1,00,000) — check the amount."
+      : ""
+    : "";
+  const validationError = !isValidVpa
+    ? "Enter a valid UPI ID (e.g. mycafeshop@okaxis) — the QR is not generated from sample data."
+    : !payeeName.trim()
+    ? "Enter the payee / shop name."
+    : amountError;
   const activeTheme = THEMES[theme];
 
   const upiUri = (() => {
-    const params = new URLSearchParams({
-      pa: vpa.trim() || "mycafeshop@okaxis",
-      pn: payeeName.trim() || "Digital Print & Cyber Cafe",
-      cu: "INR",
-    });
-    if (amount.trim() && Number(amount) > 0) params.set("am", amount.trim());
-    if (note.trim()) params.set("tn", note.trim());
-    return `upi://pay?${params.toString()}`;
+    const parts = [
+      `pa=${encodeURIComponent(vpa.trim())}`,
+      `pn=${encodeURIComponent(payeeName.trim())}`,
+    ];
+    if (amount.trim() && Number.isFinite(amountNum) && amountNum > 0) {
+      parts.push(`am=${amountNum.toFixed(2)}`);
+    }
+    parts.push("cu=INR");
+    if (note.trim()) parts.push(`tn=${encodeURIComponent(note.trim().slice(0, 80))}`);
+    return `upi://pay?${parts.join("&")}`;
   })();
 
   useEffect(() => {
+    if (validationError) {
+      setQrDataUrl("");
+      return;
+    }
     let cancelled = false;
     QRCode.toDataURL(upiUri, {
       width: exportRes,
@@ -155,11 +175,16 @@ export function PaymentQrWorkspace() {
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setQrDataUrl("");
+          setFormError("Could not generate the QR code — shorten the payee name or note and retry.");
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [upiUri, exportRes, quietMargin, errorLevel, activeTheme.qrHex]);
+  }, [upiUri, exportRes, quietMargin, errorLevel, activeTheme.qrHex, validationError]);
 
   const appendHandle = (handle: string) => {
     const prefix = vpa.split("@")[0] || "mycafeshop";
@@ -184,12 +209,24 @@ export function PaymentQrWorkspace() {
   };
 
   const copyUpiLink = async () => {
-    await navigator.clipboard.writeText(upiUri);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 1800);
+    if (!guardValid()) return;
+    try {
+      await navigator.clipboard.writeText(upiUri);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      setFormError("Copy failed — copy the UPI link shown below the preview manually.");
+    }
   };
 
   const renderExportCanvas = useCallback(async () => {
+    // Regenerate the QR at print resolution so exports are not an upscaled preview.
+    const exportQrUrl = await QRCode.toDataURL(upiUri, {
+      width: 1400,
+      margin: Math.max(1, Math.round(quietMargin / 10)),
+      errorCorrectionLevel: errorLevel,
+      color: { dark: activeTheme.qrHex, light: "#ffffff" },
+    }).catch(() => qrDataUrl);
     const canvas = document.createElement("canvas");
     const isTwoA4 = previewTab === "two-a4" || template === "two-a4";
     const isSticker = template === "sticker";
@@ -217,11 +254,11 @@ export function PaymentQrWorkspace() {
       ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
 
       if (isRaw) {
-        if (qrDataUrl) {
+        if (exportQrUrl) {
           const img = await new Promise<HTMLImageElement>((res) => {
             const i = new Image();
             i.onload = () => res(i);
-            i.src = qrDataUrl;
+            i.src = exportQrUrl;
           });
           const qs = Math.min(w, h) * 0.72;
           ctx.drawImage(img, x + (w - qs) / 2, y + (h - qs) / 2 - 20, qs, qs);
@@ -273,11 +310,11 @@ export function PaymentQrWorkspace() {
       ctx.lineWidth = 2;
       ctx.strokeRect(qx - 16, qy - 16, qs + 32, qs + 70);
 
-      if (qrDataUrl) {
+      if (exportQrUrl) {
         const img = await new Promise<HTMLImageElement>((res) => {
           const i = new Image();
           i.onload = () => res(i);
-          i.src = qrDataUrl;
+          i.src = exportQrUrl;
         });
         ctx.drawImage(img, qx, qy, qs, qs);
       }
@@ -305,7 +342,7 @@ export function PaymentQrWorkspace() {
       if (showVerifiedTag) {
         ctx.fillStyle = activeTheme.qrHex;
         ctx.font = `bold ${Math.round(w * 0.026)}px sans-serif`;
-        ctx.fillText("✓ Verified Merchant Counter", x + w / 2, qy + qs + 34, qs);
+        ctx.fillText("✓ UPI Merchant Counter", x + w / 2, qy + qs + 34, qs);
       }
 
       // VPA Pill
@@ -319,7 +356,7 @@ export function PaymentQrWorkspace() {
       if (amount.trim() && Number(amount) > 0) {
         ctx.fillStyle = activeTheme.qrHex;
         ctx.font = `bold ${Math.round(w * 0.04)}px sans-serif`;
-        ctx.fillText(`Amount: ₹${amount}`, x + w / 2, vpaY + h * 0.092, w - 60);
+        ctx.fillText(`Amount: ₹${Number(amount).toFixed(2)}`, x + w / 2, vpaY + h * 0.092, w - 60);
       }
 
       if (showAppsStrip) {
@@ -339,12 +376,12 @@ export function PaymentQrWorkspace() {
     };
 
     if (isTwoA4) {
-      canvas.width = 1754;
-      canvas.height = 1240;
+      canvas.width = 3508; // A4 landscape @ ~300 DPI
+      canvas.height = 2480;
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = "rgb(255, 255, 255)";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await drawOneCard(ctx, 60, 60, 760, 1120);
+      await drawOneCard(ctx, 120, 120, 1520, 2240);
       ctx.strokeStyle = "rgb(148, 163, 184)";
       ctx.lineWidth = 3;
       ctx.setLineDash([14, 10]);
@@ -353,23 +390,23 @@ export function PaymentQrWorkspace() {
       ctx.lineTo(canvas.width / 2, canvas.height - 50);
       ctx.stroke();
       ctx.setLineDash([]);
-      await drawOneCard(ctx, 934, 60, 760, 1120);
+      await drawOneCard(ctx, 1868, 120, 1520, 2240);
     } else if (isSticker) {
-      canvas.width = 1240;
-      canvas.height = 1754;
+      canvas.width = 2480; // A4 portrait @ ~300 DPI
+      canvas.height = 3508;
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = "rgb(255, 255, 255)";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       for (let r = 0; r < 3; r++) {
         for (let c = 0; c < 3; c++) {
-          await drawOneCard(ctx, 60 + c * 380, 70 + r * 545, 360, 520);
+          await drawOneCard(ctx, 120 + c * 760, 140 + r * 1090, 720, 1040);
         }
       }
     } else {
-      canvas.width = 800;
-      canvas.height = 1140;
+      canvas.width = 1654; // 140mm wide in the A4 PDF @ ~300 DPI
+      canvas.height = 2357;
       const ctx = canvas.getContext("2d")!;
-      await drawOneCard(ctx, 0, 0, 800, 1140);
+      await drawOneCard(ctx, 0, 0, 1654, 2357);
     }
     return canvas;
   }, [
@@ -377,6 +414,9 @@ export function PaymentQrWorkspace() {
     template,
     activeTheme,
     qrDataUrl,
+    upiUri,
+    quietMargin,
+    errorLevel,
     payeeName,
     vpa,
     topBanner,
@@ -391,23 +431,34 @@ export function PaymentQrWorkspace() {
     showThankYouFooter,
   ]);
 
+  const guardValid = () => {
+    if (validationError) {
+      setFormError(validationError);
+      return false;
+    }
+    setFormError("");
+    return true;
+  };
+
   const downloadPng = async () => {
+    if (!guardValid()) return;
     const c = await renderExportCanvas();
     const a = document.createElement("a");
-    a.download = `upi-standee-${payeeName.replace(/\s+/g, "_")}.png`;
+    a.download = `upi-standee-${payeeName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "shop"}.png`;
     a.href = c.toDataURL("image/png");
     a.click();
   };
 
   const downloadQrOnly = () => {
-    if (!qrDataUrl) return;
+    if (!guardValid() || !qrDataUrl) return;
     const a = document.createElement("a");
-    a.download = `raw-upi-qr-${vpa}.png`;
+    a.download = `raw-upi-qr-${vpa.trim().replace(/[^a-zA-Z0-9@._-]+/g, "-")}.png`;
     a.href = qrDataUrl;
     a.click();
   };
 
   const exportPdf = async (printNow: boolean) => {
+    if (!guardValid()) return;
     const c = await renderExportCanvas();
     const isTwoA4 = previewTab === "two-a4" || template === "two-a4";
     const isSticker = template === "sticker";
@@ -425,9 +476,10 @@ export function PaymentQrWorkspace() {
     }
     if (printNow) {
       pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) pdf.save(`upi-standee-${payeeName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "shop"}.pdf`);
     } else {
-      pdf.save(`upi-standee-${payeeName.replace(/\s+/g, "_")}.pdf`);
+      pdf.save(`upi-standee-${payeeName.trim().replace(/[^a-zA-Z0-9]+/g, "_") || "shop"}.pdf`);
     }
   };
 
@@ -523,6 +575,8 @@ export function PaymentQrWorkspace() {
                   </label>
                   <input
                     type="number"
+                    min="0"
+                    step="0.01"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="Optional"
@@ -542,6 +596,19 @@ export function PaymentQrWorkspace() {
                 </div>
               </div>
             </div>
+
+            {(validationError || formError) && (
+              <p role="alert" className="rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-subtle)] px-3 py-2 text-[11px] font-semibold text-[var(--color-error-text)]">
+                {formError || validationError}
+              </p>
+            )}
+            <p className="text-[11px] text-[var(--color-text-muted)]">
+              The QR encodes exactly the UPI link shown below the preview. Always test-scan the
+              printed standee with a UPI app and confirm the payee name before putting it on the counter.
+              {centerLogoMode !== "none" && (errorLevel === "L" || errorLevel === "M")
+                ? " A center logo with L/M error correction may not scan — use Q or H."
+                : ""}
+            </p>
 
             {/* Step 2: Template & Print Format */}
             <div className="space-y-2.5 border-t border-[var(--color-border-default)] pt-4">
@@ -569,9 +636,12 @@ export function PaymentQrWorkspace() {
                     type="button"
                     onClick={() => {
                       setTemplate(t.id);
-                      if (t.id === "two-a4") setPreviewTab("two-a4");
-                      else if (t.id === "minimal") setPreviewTab("raw");
-                      else setPreviewTab("standee");
+                      if (t.id === "two-a4") { setPreviewTab("two-a4"); setLayoutFormat("2-on-1 A4 Dual Counter Sheet"); }
+                      else if (t.id === "minimal") { setPreviewTab("raw"); setLayoutFormat("Minimal Raw QR Export"); }
+                      else if (t.id === "sticker") { setPreviewTab("standee"); setLayoutFormat("3×3 Mini Desk Sticker Sheet"); }
+                      else if (t.id === "glass") { setPreviewTab("standee"); setTheme("purple"); setTopBanner("SCAN & PAY"); }
+                      else if (t.id === "csc") { setPreviewTab("standee"); setTheme("emerald"); setTopBanner("JAN SEVA KENDRA"); setSubtitleText("Scan & Pay with Any UPI App"); }
+                      else { setPreviewTab("standee"); setLayoutFormat("Shop Counter Standee (Table Tent 4×6 / A5)"); }
                     }}
                     className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[11px] font-semibold border flex items-center gap-1.5 ${
                       template === t.id
@@ -591,7 +661,13 @@ export function PaymentQrWorkspace() {
                 </label>
                 <select
                   value={layoutFormat}
-                  onChange={(e) => setLayoutFormat(e.target.value)}
+                  onChange={(e) => {
+                    setLayoutFormat(e.target.value);
+                    if (e.target.value.startsWith("2-on-1")) { setTemplate("two-a4"); setPreviewTab("two-a4"); }
+                    else if (e.target.value.startsWith("3×3")) { setTemplate("sticker"); setPreviewTab("standee"); }
+                    else if (e.target.value.startsWith("Minimal")) { setTemplate("minimal"); setPreviewTab("raw"); }
+                    else { setTemplate("standee"); setPreviewTab("standee"); }
+                  }}
                   className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-2 text-xs text-[var(--color-text-primary)]"
                 >
                   <option>Shop Counter Standee (Table Tent 4×6 / A5)</option>
@@ -666,10 +742,12 @@ export function PaymentQrWorkspace() {
                 </div>
                 <div>
                   <label className="block text-[10.5px] font-semibold text-[var(--color-text-secondary)] mb-1">
-                    QR Dot Style
+                    QR Dot Style (square only)
                   </label>
                   <select
                     value={dotStyle}
+                    disabled
+                    title="QR modules stay square for reliable scanning"
                     onChange={(e) => setDotStyle(e.target.value)}
                     className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-1.5 text-xs"
                   >
@@ -680,10 +758,12 @@ export function PaymentQrWorkspace() {
                 </div>
                 <div>
                   <label className="block text-[10.5px] font-semibold text-[var(--color-text-secondary)] mb-1">
-                    Corner Eyes
+                    Corner Eyes (square only)
                   </label>
                   <select
                     value={cornerEyes}
+                    disabled
+                    title="QR modules stay square for reliable scanning"
                     onChange={(e) => setCornerEyes(e.target.value)}
                     className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-1.5 text-xs"
                   >
@@ -749,7 +829,13 @@ export function PaymentQrWorkspace() {
                     className="sr-only"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (!f) return;
+                      e.target.value = "";
+                      if (!f) { setCenterLogoMode("upi"); return; }
+                      if (!f.type.startsWith("image/")) {
+                        setFormError("Center logo must be an image file (JPG/PNG).");
+                        setCenterLogoMode("upi");
+                        return;
+                      }
                       const reader = new FileReader();
                       reader.onload = () => {
                         const img = new Image();
@@ -839,7 +925,7 @@ export function PaymentQrWorkspace() {
               <div className="space-y-2 pt-1">
                 {[
                   {
-                    label: "Show Verified Merchant Tag",
+                    label: "Show Merchant Tag (printed text only — not a verification)",
                     val: showVerifiedTag,
                     set: setShowVerifiedTag,
                   },
@@ -1007,8 +1093,8 @@ export function PaymentQrWorkspace() {
                       src={qrDataUrl}
                       alt={`Raw UPI QR for ${vpa}`}
                       style={{
-                        width: `${Math.max(qrSizePx, 240)}px`,
-                        height: `${Math.max(qrSizePx, 240)}px`,
+                        width: `${qrSizePx}px`,
+                        height: `${qrSizePx}px`,
                       }}
                       className="block rounded-md"
                     />
@@ -1085,7 +1171,7 @@ export function PaymentQrWorkspace() {
                               <img
                                 src={qrDataUrl}
                                 alt={`UPI QR ${slotIdx + 1}`}
-                                className="h-[156px] w-[156px] block rounded"
+                                style={{ width: `${Math.min(qrSizePx, 190)}px`, height: `${Math.min(qrSizePx, 190)}px` }} className="block rounded"
                               />
                             )}
                             {centerLogoMode === "upi" && (
@@ -1100,7 +1186,7 @@ export function PaymentQrWorkspace() {
                               className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-strong)] px-2.5 py-0.5 text-[9px] font-bold"
                             >
                               <ShieldCheck className="h-2.5 w-2.5" />
-                              Verified Merchant Counter
+                              UPI Merchant Counter
                             </span>
                           )}
                         </div>
@@ -1179,7 +1265,7 @@ export function PaymentQrWorkspace() {
                         <img
                           src={qrDataUrl}
                           alt={`UPI QR Code for ${vpa}`}
-                          style={{ width: `${Math.min(qrSizePx, 220)}px`, height: `${Math.min(qrSizePx, 220)}px` }}
+                          style={{ width: `${qrSizePx}px`, height: `${qrSizePx}px` }}
                           className="block rounded-md"
                         />
                       )}
@@ -1203,7 +1289,7 @@ export function PaymentQrWorkspace() {
                         className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-strong)] px-3 py-0.5 text-[10px] font-bold"
                       >
                         <ShieldCheck className="h-3 w-3" />
-                        Verified Merchant Counter
+                        UPI Merchant Counter
                       </span>
                     )}
                   </div>
@@ -1215,7 +1301,7 @@ export function PaymentQrWorkspace() {
 
                   {amount.trim() && Number(amount) > 0 && (
                     <p style={{ color: activeTheme.qrHex }} className="mt-1.5 text-xs font-extrabold">
-                      Fixed Amount: ₹{amount}
+                      Fixed Amount: ₹{Number(amount).toFixed(2)}
                     </p>
                   )}
 
@@ -1245,7 +1331,9 @@ export function PaymentQrWorkspace() {
                 </div>
 
                 <div className="mt-3 rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3.5 py-1 text-[10.5px] font-semibold text-[var(--color-text-muted)] shadow-xs">
-                  {layoutFormat} • 300 DPI Ready
+                  {template === "sticker"
+                    ? "Preview shows one sticker — export prints a 3×3 sheet of 9"
+                    : `${layoutFormat} • ~300 DPI export`}
                 </div>
               </>
             )}

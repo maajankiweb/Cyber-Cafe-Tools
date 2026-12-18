@@ -63,12 +63,12 @@ export function Navbar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const filteredTools = ALL_TOOLS.filter(
-    (t) =>
-      !modalQuery.trim() ||
-      t.title.toLowerCase().includes(modalQuery.toLowerCase()) ||
-      t.description.toLowerCase().includes(modalQuery.toLowerCase())
-  ).slice(0, 8);
+  const modalTokens = modalQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filteredTools = ALL_TOOLS.filter((t) => {
+    if (modalTokens.length === 0) return true;
+    const haystack = `${t.title} ${t.description} ${t.slug}`.toLowerCase();
+    return modalTokens.every((token) => haystack.includes(token));
+  }).slice(0, 8);
 
   return (
     <>
@@ -114,6 +114,7 @@ export function Navbar() {
                     : "hover:bg-[#ECFDF5] hover:text-[#059669]"
                 }`}
                 aria-expanded={dropdownOpen}
+                aria-haspopup="true"
               >
                 <span>All Tools</span>
                 <ChevronDown
@@ -137,7 +138,7 @@ export function Navbar() {
                         onClick={() => setDropdownOpen(false)}
                         className="text-xs font-bold text-[#059669] hover:text-[#10B981] hover:underline"
                       >
-                        View Full Catalog (38+ Tools) →
+                        View Full Catalog ({ALL_TOOLS.length} Tools) →
                       </Link>
                     </div>
 
@@ -191,7 +192,7 @@ export function Navbar() {
                         onClick={() => setDropdownOpen(false)}
                         className="px-3.5 py-1.5 rounded-[8px] bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold transition-colors shrink-0"
                       >
-                        Browse All 38 Tools →
+                        Browse All {ALL_TOOLS.length} Tools →
                       </Link>
                     </div>
                   </div>
@@ -248,7 +249,9 @@ export function Navbar() {
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               className="md:hidden w-9 h-9 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#0F172A]"
-              aria-label="Toggle navigation menu"
+              aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-nav-drawer"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -257,7 +260,7 @@ export function Navbar() {
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 space-y-1.5 text-sm font-medium">
+          <div id="mobile-nav-drawer" className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 space-y-1.5 text-sm font-medium">
             <Link
               href="/"
               onClick={() => setMobileOpen(false)}
@@ -303,6 +306,17 @@ export function Navbar() {
             >
               About Us
             </Link>
+            <Link
+              href="/contact"
+              onClick={() => setMobileOpen(false)}
+              className={`block py-1.5 px-2.5 rounded-lg ${
+                pathname === "/contact"
+                  ? "bg-[#ECFDF5] text-[#059669] font-semibold"
+                  : "text-[#64748B]"
+              }`}
+            >
+              Contact / Support
+            </Link>
           </div>
         )}
       </header>
@@ -344,8 +358,15 @@ export function Navbar() {
 
             <div className="max-h-80 overflow-y-auto divide-y divide-[#F1F5F9]">
               {filteredTools.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[#64748B]">
-                  No tools found matching &ldquo;{modalQuery}&rdquo;.
+                <div className="p-6 text-center text-xs text-[#64748B] space-y-2">
+                  <p>No tools found matching &ldquo;{modalQuery}&rdquo;.</p>
+                  <Link
+                    href="/tools"
+                    onClick={() => setSearchModalOpen(false)}
+                    className="inline-block font-bold text-[#059669] hover:underline"
+                  >
+                    Browse all {ALL_TOOLS.length} tools →
+                  </Link>
                 </div>
               ) : (
                 filteredTools.map((tool) => (

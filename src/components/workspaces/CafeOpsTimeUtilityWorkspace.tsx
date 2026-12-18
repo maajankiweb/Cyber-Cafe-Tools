@@ -61,6 +61,38 @@ const INDIAN_HOLIDAYS = [
   { date: "2026-12-25", name: "Christmas Day" },
 ];
 
+// Load JSON from localStorage after mount (avoids SSR hydration mismatch and
+// prevents sample/demo data from being persisted as if it were real records).
+function loadStored<T>(key: string, fallback: T, validate: (v: unknown) => v is T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    return validate(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function storeValue(key: string, value: unknown): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+const isRecordArray = (v: unknown): v is Array<Record<string, unknown>> =>
+  Array.isArray(v) && v.every((x) => typeof x === "object" && x !== null);
+
+function LocalDataNote() {
+  return (
+    <p className="text-[11px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-[8px] px-3 py-2">
+      Saved only in this browser on this computer (localStorage). Clearing browser data, using another
+      browser/computer, or private mode will lose it — export a backup regularly for important records.
+    </p>
+  );
+}
+
 export function CafeOpsTimeUtilityWorkspace({
   mode,
   title,
@@ -79,68 +111,105 @@ export function CafeOpsTimeUtilityWorkspace({
   const [lamCount, setLamCount] = useState(1);
   const [lamRate, setLamRate] = useState(30);
   const [spiralCount, setSpiralCount] = useState(0);
+  const [spiralRate, setSpiralRate] = useState(40);
 
   // Paper size
   const [paperKey, setPaperKey] = useState("A4");
   const [paperDpi, setPaperDpi] = useState(300);
+  const [marginMm, setMarginMm] = useState(10);
 
   // Print page counter
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [pdfFileName, setPdfFileName] = useState("");
+  const [pageBwRate, setPageBwRate] = useState(3);
+  const [pageColorRate, setPageColorRate] = useState(10);
 
   // Income / Expense Tracker
-  const [ledger, setLedger] = useState<Array<{ id: number; type: "income" | "expense"; desc: string; amount: number }>>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem("cct_ledger");
-        if (saved) return JSON.parse(saved);
-      } catch {}
-    }
-    return [
-      { id: 1, type: "income", desc: "Passport Photos & Printouts", amount: 450 },
-      { id: 2, type: "expense", desc: "A4 Paper Ream", amount: 260 },
-    ];
-  });
+  type LedgerRow = { id: number; type: "income" | "expense"; desc: string; amount: number; date?: string };
+  const [ledger, setLedger] = useState<LedgerRow[]>([]);
+  const [ledgerLoaded, setLedgerLoaded] = useState(false);
   const [lType, setLType] = useState<"income" | "expense">("income");
   const [lDesc, setLDesc] = useState("");
   const [lAmt, setLAmt] = useState(100);
 
   useEffect(() => {
-    try {
-      localStorage.setItem("cct_ledger", JSON.stringify(ledger));
-    } catch {}
-  }, [ledger]);
+    setLedger(
+      loadStored<LedgerRow[]>("cct_ledger", [], (v): v is LedgerRow[] =>
+        isRecordArray(v) && v.every((x) => (x.type === "income" || x.type === "expense") && typeof x.desc === "string" && Number.isFinite(x.amount))
+      )
+    );
+    setLedgerLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (ledgerLoaded) storeValue("cct_ledger", ledger);
+  }, [ledger, ledgerLoaded]);
 
   // Token Queue
-  const [tokens, setTokens] = useState<Array<{ num: number; name: string; service: string; done: boolean }>>([
-    { num: 101, name: "Walk-in Customer", service: "Aadhaar Print", done: false },
-  ]);
-  const [nextToken, setNextToken] = useState(102);
+  type Token = { num: number; name: string; service: string; done: boolean };
+  const [tokens, setTokens] = useState<Token[]>([]);
+  const [nextToken, setNextToken] = useState(1);
+  const [tokensLoaded, setTokensLoaded] = useState(false);
+  useEffect(() => {
+    const saved = loadStored<{ tokens: Token[]; nextToken: number }>(
+      "cct_tokens", { tokens: [], nextToken: 1 },
+      (v): v is { tokens: Token[]; nextToken: number } =>
+        typeof v === "object" && v !== null && isRecordArray((v as any).tokens) && Number.isFinite((v as any).nextToken)
+    );
+    setTokens(saved.tokens);
+    setNextToken(Math.max(1, saved.nextToken));
+    setTokensLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (tokensLoaded) storeValue("cct_tokens", { tokens, nextToken });
+  }, [tokens, nextToken, tokensLoaded]);
   const [tName, setTName] = useState("");
   const [tService, setTService] = useState("Online Form");
 
   // Job Order Register
-  const [jobs, setJobs] = useState<Array<{ id: number; customer: string; task: string; fee: number; paid: boolean }>>([
-    { id: 1, customer: "Suresh", task: "20 Color Prints + Spiral", fee: 230, paid: false },
-  ]);
+  type Job = { id: number; customer: string; task: string; fee: number; paid: boolean };
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobsLoaded, setJobsLoaded] = useState(false);
+  useEffect(() => {
+    setJobs(
+      loadStored<Job[]>("cct_jobs", [], (v): v is Job[] =>
+        isRecordArray(v) && v.every((x) => typeof x.task === "string" && Number.isFinite(x.fee))
+      )
+    );
+    setJobsLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (jobsLoaded) storeValue("cct_jobs", jobs);
+  }, [jobs, jobsLoaded]);
   const [jCust, setJCust] = useState("");
   const [jTask, setJTask] = useState("");
   const [jFee, setJFee] = useState(50);
 
   // Computer Usage Timer
-  const [pcs, setPcs] = useState([
-    { id: 1, name: "PC-1", seconds: 0, running: false, rateHr: 40 },
-    { id: 2, name: "PC-2", seconds: 0, running: false, rateHr: 40 },
-    { id: 3, name: "PC-3", seconds: 0, running: false, rateHr: 40 },
-  ]);
-
+  // Billing timers use wall-clock timestamps (not interval ticks) so background-tab
+  // throttling or a page refresh does not under-count usage.
+  type Pc = { id: number; name: string; rateHr: number; accumulatedSec: number; startedAt: number | null };
+  const defaultPcs: Pc[] = [1, 2, 3].map((id) => ({ id, name: `PC-${id}`, rateHr: 40, accumulatedSec: 0, startedAt: null }));
+  const [pcs, setPcs] = useState<Pc[]>(defaultPcs);
+  const [pcsLoaded, setPcsLoaded] = useState(false);
+  const [, setPcTick] = useState(0);
+  useEffect(() => {
+    const saved = loadStored<Pc[]>("cct_pcs", defaultPcs, (v): v is Pc[] =>
+      isRecordArray(v) && v.length > 0 && v.every((x) => Number.isFinite(x.rateHr) && Number.isFinite(x.accumulatedSec))
+    );
+    setPcs(saved);
+    setPcsLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (pcsLoaded) storeValue("cct_pcs", pcs);
+  }, [pcs, pcsLoaded]);
   useEffect(() => {
     if (mode !== "computer-usage-timer") return;
-    const id = setInterval(() => {
-      setPcs((prev) => prev.map((p) => (p.running ? { ...p, seconds: p.seconds + 1 } : p)));
-    }, 1000);
+    const id = setInterval(() => setPcTick((t) => t + 1), 1000);
     return () => clearInterval(id);
   }, [mode]);
+  const pcSeconds = (pc: Pc) =>
+    pc.accumulatedSec + (pc.startedAt !== null ? Math.max(0, Math.floor((Date.now() - pc.startedAt) / 1000)) : 0);
 
   // Clock
   const [now, setNow] = useState(() => new Date());
@@ -151,26 +220,30 @@ export function CafeOpsTimeUtilityWorkspace({
   }, [mode]);
 
   // Stopwatch & Countdown
-  const [swMs, setSwMs] = useState(0);
-  const [swRun, setSwRun] = useState(false);
-  const [cdSec, setCdSec] = useState(300);
-  const [cdRun, setCdRun] = useState(false);
+  const [swAccumMs, setSwAccumMs] = useState(0);
+  const [swStartedAt, setSwStartedAt] = useState<number | null>(null);
+  const [cdTotalSec, setCdTotalSec] = useState(300);
+  const [cdInputMin, setCdInputMin] = useState(5);
+  const [cdEndsAt, setCdEndsAt] = useState<number | null>(null);
+  const [cdRemainingSec, setCdRemainingSec] = useState(300);
+  const [, setTimerTick] = useState(0);
+  const swMs = swAccumMs + (swStartedAt !== null ? Date.now() - swStartedAt : 0);
+  const swRun = swStartedAt !== null;
+  const cdRun = cdEndsAt !== null;
+  const cdSec = cdEndsAt !== null ? Math.max(0, Math.ceil((cdEndsAt - Date.now()) / 1000)) : cdRemainingSec;
 
   useEffect(() => {
-    if (!swRun) return;
-    const id = setInterval(() => setSwMs((m) => m + 100), 100);
+    if (!swRun && !cdRun) return;
+    const id = setInterval(() => {
+      setTimerTick((t) => t + 1);
+      if (cdEndsAt !== null && Date.now() >= cdEndsAt) {
+        setCdEndsAt(null);
+        setCdRemainingSec(0);
+        setStatus("Countdown finished!");
+      }
+    }, 200);
     return () => clearInterval(id);
-  }, [swRun]);
-
-  useEffect(() => {
-    if (!cdRun) return;
-    if (cdSec <= 0) {
-      setCdRun(false);
-      return;
-    }
-    const id = setTimeout(() => setCdSec((s) => s - 1), 1000);
-    return () => clearTimeout(id);
-  }, [cdRun, cdSec]);
+  }, [swRun, cdRun, cdEndsAt]);
 
   // Timezone converter
   const [tzInput, setTzInput] = useState("2026-12-15T12:00");
@@ -178,7 +251,7 @@ export function CafeOpsTimeUtilityWorkspace({
 
   // File size converter
   const [fsVal, setFsVal] = useState(10);
-  const [fsUnit, setFsUnit] = useState<"B" | "KB" | "MB" | "GB">("MB");
+  const [fsUnit, setFsUnit] = useState<"B" | "KB" | "MB" | "GB" | "TB">("MB");
 
   // ZIP
   const [zipFiles, setZipFiles] = useState<File[]>([]);
@@ -190,22 +263,36 @@ export function CafeOpsTimeUtilityWorkspace({
   // TTS & STT
   const [speechText, setSpeechText] = useState("Welcome to Cyber Cafe Tools. How can we help you today?");
   const [listening, setListening] = useState(false);
+  const [speechLang, setSpeechLang] = useState<"en-IN" | "hi-IN">("en-IN");
+  const [recRef] = useState<{ current: any }>({ current: null });
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   // Speed Test
   const [speedMbps, setSpeedMbps] = useState<string | null>(null);
   const [pingMs, setPingMs] = useState<number | null>(null);
+  const [speedDetail, setSpeedDetail] = useState("");
   const [testingSpeed, setTestingSpeed] = useState(false);
 
   // Notepad
-  const [note, setNote] = useState(() => {
-    if (typeof window !== "undefined") return localStorage.getItem("cct_notepad") || "";
-    return "";
-  });
+  const [note, setNote] = useState("");
+  const [noteLoaded, setNoteLoaded] = useState(false);
+  const [noteSaved, setNoteSaved] = useState(true);
   useEffect(() => {
     try {
-      localStorage.setItem("cct_notepad", note);
+      setNote(localStorage.getItem("cct_notepad") || "");
     } catch {}
-  }, [note]);
+    setNoteLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!noteLoaded) return;
+    try {
+      localStorage.setItem("cct_notepad", note);
+      setNoteSaved(true);
+    } catch {
+      setNoteSaved(false);
+    }
+  }, [note, noteLoaded]);
 
   return (
     <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-5 sm:p-6 max-w-4xl mx-auto space-y-5">
@@ -225,7 +312,9 @@ export function CafeOpsTimeUtilityWorkspace({
       )}
 
       {mode === "printing-cost-calculator" && (() => {
-        const total = bwPages * bwRate + colorPages * colorRate + lamCount * lamRate + spiralCount * 40;
+        const vals = [bwPages, bwRate, colorPages, colorRate, lamCount, lamRate, spiralCount, spiralRate];
+        const valid = vals.every((v) => Number.isFinite(v) && v >= 0);
+        const total = bwPages * bwRate + colorPages * colorRate + lamCount * lamRate + spiralCount * spiralRate;
         return (
           <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
@@ -233,12 +322,19 @@ export function CafeOpsTimeUtilityWorkspace({
               <div><label className="font-semibold block mb-1">B/W Rate (₹)</label><input type="number" value={bwRate} onChange={(e) => setBwRate(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
               <div><label className="font-semibold block mb-1">Color Pages</label><input type="number" value={colorPages} onChange={(e) => setColorPages(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
               <div><label className="font-semibold block mb-1">Color Rate (₹)</label><input type="number" value={colorRate} onChange={(e) => setColorRate(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
-              <div><label className="font-semibold block mb-1">Lamination Qty</label><input type="number" value={lamCount} onChange={(e) => setLamCount(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
-              <div><label className="font-semibold block mb-1">Spiral Binding Qty (₹40)</label><input type="number" value={spiralCount} onChange={(e) => setSpiralCount(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
+              <div><label className="font-semibold block mb-1">Lamination Qty</label><input type="number" min={0} value={lamCount} onChange={(e) => setLamCount(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
+              <div><label className="font-semibold block mb-1">Lamination Rate (₹)</label><input type="number" min={0} value={lamRate} onChange={(e) => setLamRate(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
+              <div><label className="font-semibold block mb-1">Spiral Binding Qty</label><input type="number" min={0} value={spiralCount} onChange={(e) => setSpiralCount(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
+              <div><label className="font-semibold block mb-1">Spiral Rate (₹)</label><input type="number" min={0} value={spiralRate} onChange={(e) => setSpiralRate(Number(e.target.value))} className="w-full px-3 py-2 rounded border" /></div>
             </div>
-            <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center">
-              <div className="text-2xl font-extrabold text-[#047857]">Total Estimate: ₹{total.toFixed(2)}</div>
-            </div>
+            {valid ? (
+              <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center">
+                <div className="text-2xl font-extrabold text-[#047857]">Total Estimate: ₹{total.toFixed(2)}</div>
+                <div className="text-[11px] text-[#059669] mt-1">B/W ₹{(bwPages * bwRate).toFixed(2)} • Color ₹{(colorPages * colorRate).toFixed(2)} • Lamination ₹{(lamCount * lamRate).toFixed(2)} • Spiral ₹{(spiralCount * spiralRate).toFixed(2)}</div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#DC2626]">Quantities and rates cannot be negative.</div>
+            )}
           </div>
         );
       })()}
@@ -254,11 +350,21 @@ export function CafeOpsTimeUtilityWorkspace({
               <select value={paperDpi} onChange={(e) => setPaperDpi(Number(e.target.value))} className="px-3 py-2 rounded-[10px] border text-xs font-bold">
                 {[72, 150, 300, 600].map((d) => <option key={d} value={d}>{d} DPI</option>)}
               </select>
+              <label className="text-xs font-bold flex items-center gap-1.5">Margin each side (mm)
+                <input type="number" min={0} value={marginMm} onChange={(e) => setMarginMm(Number(e.target.value))} className="w-20 px-2 py-2 rounded-[10px] border text-xs" />
+              </label>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="p-3 rounded-[10px] bg-[#F8FAFC] border"><strong>Millimeters:</strong> {mmW} × {mmH} mm</div>
               <div className="p-3 rounded-[10px] bg-[#F8FAFC] border"><strong>Inches:</strong> {(mmW / 25.4).toFixed(2)} × {(mmH / 25.4).toFixed(2)} in</div>
               <div className="p-3 rounded-[10px] bg-[#ECFDF5] border border-[#A7F3D0]"><strong>Pixels @ {paperDpi} DPI:</strong> {Math.round((mmW / 25.4) * paperDpi)} × {Math.round((mmH / 25.4) * paperDpi)} px</div>
+              <div className="p-3 rounded-[10px] bg-[#F8FAFC] border"><strong>Centimeters:</strong> {(mmW / 10).toFixed(2)} × {(mmH / 10).toFixed(2)} cm</div>
+              <div className="p-3 rounded-[10px] bg-[#FFFBEB] border border-[#FDE68A] sm:col-span-2">
+                <strong>Printable area with {marginMm} mm margin:</strong>{" "}
+                {Number.isFinite(marginMm) && marginMm >= 0 && mmW - 2 * marginMm > 0 && mmH - 2 * marginMm > 0
+                  ? `${(mmW - 2 * marginMm).toFixed(1)} × ${(mmH - 2 * marginMm).toFixed(1)} mm (${Math.round(((mmW - 2 * marginMm) / 25.4) * paperDpi)} × ${Math.round(((mmH - 2 * marginMm) / 25.4) * paperDpi)} px @ ${paperDpi} DPI)`
+                  : <span className="text-[#DC2626] font-semibold">Margin is too large for this paper size.</span>}
+              </div>
             </div>
           </div>
         );
@@ -275,20 +381,36 @@ export function CafeOpsTimeUtilityWorkspace({
               className="hidden"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
+                e.target.value = "";
                 if (!f) return;
-                const doc = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true });
-                setPdfPageCount(doc.getPageCount());
-                setPdfFileName(f.name);
+                setError("");
+                setStatus("");
+                try {
+                  const doc = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true });
+                  setPdfPageCount(doc.getPageCount());
+                  setPdfFileName(f.name);
+                } catch {
+                  setPdfPageCount(null);
+                  setPdfFileName("");
+                  setError("Could not read this PDF. It may be corrupted, password-protected, or not a valid PDF file.");
+                }
               }}
             />
           </label>
+          <div className="flex flex-wrap gap-3 text-xs">
+            <label className="font-semibold flex items-center gap-1.5">B/W rate ₹/page
+              <input type="number" min={0} value={pageBwRate} onChange={(e) => setPageBwRate(Number(e.target.value))} className="w-20 px-2 py-1.5 rounded border" /></label>
+            <label className="font-semibold flex items-center gap-1.5">Color rate ₹/page
+              <input type="number" min={0} value={pageColorRate} onChange={(e) => setPageColorRate(Number(e.target.value))} className="w-20 px-2 py-1.5 rounded border" /></label>
+          </div>
           {pdfPageCount !== null && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center text-xs">
-              <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0]"><div className="text-xl font-extrabold text-[#047857]">{pdfPageCount}</div>Total Pages</div>
-              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border"><div className="text-xl font-extrabold">₹{pdfPageCount * 3}</div>B/W Print (@ ₹3/pg)</div>
-              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border"><div className="text-xl font-extrabold">₹{pdfPageCount * 10}</div>Color Print (@ ₹10/pg)</div>
+              <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0]"><div className="text-xl font-extrabold text-[#047857]">{pdfPageCount}</div>Total Pages{pdfFileName ? ` — ${pdfFileName}` : ""}</div>
+              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border"><div className="text-xl font-extrabold">₹{(pdfPageCount * Math.max(0, pageBwRate || 0)).toFixed(2)}</div>B/W Print (@ ₹{pageBwRate}/pg)</div>
+              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border"><div className="text-xl font-extrabold">₹{(pdfPageCount * Math.max(0, pageColorRate || 0)).toFixed(2)}</div>Color Print (@ ₹{pageColorRate}/pg)</div>
             </div>
           )}
+          <p className="text-[11px] text-[#64748B]">Counts every page in the PDF (single-side). For double-side printing, sheets needed ≈ pages ÷ 2.</p>
         </div>
       )}
 
@@ -297,8 +419,9 @@ export function CafeOpsTimeUtilityWorkspace({
         const exp = ledger.filter((x) => x.type === "expense").reduce((s, x) => s + x.amount, 0);
         return (
           <div className="space-y-4">
+            <LocalDataNote />
             <div className="grid grid-cols-3 gap-3 text-center text-xs">
-              <div className="p-3 rounded-[10px] bg-[#ECFDF5] border border-[#A7F3D0]"><div className="text-lg font-extrabold text-[#047857]">₹{inc}</div>Income</div>
+              <div className="p-3 rounded-[10px] bg-[#ECFDF5] border border-[#A7F3D0]"><div className="text-lg font-extrabold text-[#047857]">₹{inc}</div>Income (all entries)</div>
               <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA]"><div className="text-lg font-extrabold text-[#DC2626]">₹{exp}</div>Expense</div>
               <div className="p-3 rounded-[10px] bg-[#EFF6FF] border border-[#BFDBFE]"><div className="text-lg font-extrabold text-[#1D4ED8]">₹{inc - exp}</div>Net Profit</div>
             </div>
@@ -312,8 +435,10 @@ export function CafeOpsTimeUtilityWorkspace({
               <button
                 type="button"
                 onClick={() => {
-                  if (!lDesc.trim()) return;
-                  setLedger((p) => [{ id: Date.now(), type: lType, desc: lDesc, amount: lAmt }, ...p]);
+                  if (!lDesc.trim()) { setError("Enter a description for the entry."); return; }
+                  if (!Number.isFinite(lAmt) || lAmt <= 0) { setError("Amount must be greater than 0."); return; }
+                  setError("");
+                  setLedger((p) => [{ id: Date.now(), type: lType, desc: lDesc.trim(), amount: lAmt, date: new Date().toISOString().slice(0, 10) }, ...p]);
                   setLDesc("");
                 }}
                 className="px-4 py-2 rounded bg-[#059669] text-white text-xs font-bold"
@@ -321,10 +446,18 @@ export function CafeOpsTimeUtilityWorkspace({
                 <Plus className="w-4 h-4 inline" /> Add
               </button>
             </div>
+            {ledgerLoaded && ledger.length === 0 && <p className="text-xs text-[#64748B]">No entries yet. Add your first income or expense above.</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={!ledger.length} onClick={() => {
+                const csv = "date,type,description,amount\n" + ledger.map((r) => `${r.date || ""},${r.type},"${r.desc.replace(/"/g, '""')}",${r.amount}`).join("\n");
+                downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), "cafe-ledger.csv");
+              }} className="px-3 py-1.5 rounded bg-white border border-[#CBD5E1] text-xs font-bold disabled:opacity-50">Export CSV Backup</button>
+              <button type="button" disabled={!ledger.length} onClick={() => { if (window.confirm("Delete ALL ledger entries? Export a CSV backup first if needed.")) setLedger([]); }} className="px-3 py-1.5 rounded bg-white border border-[#FECACA] text-[#DC2626] text-xs font-bold disabled:opacity-50">Clear All</button>
+            </div>
             <div className="space-y-1.5 max-h-60 overflow-y-auto">
               {ledger.map((row) => (
                 <div key={row.id} className="flex items-center justify-between p-2.5 rounded border text-xs">
-                  <span><strong className={row.type === "income" ? "text-[#059669]" : "text-[#DC2626]"}>[{row.type.toUpperCase()}]</strong> {row.desc}</span>
+                  <span><strong className={row.type === "income" ? "text-[#059669]" : "text-[#DC2626]"}>[{row.type.toUpperCase()}]</strong> {row.desc}{row.date ? <span className="text-[#94A3B8]"> • {row.date}</span> : null}</span>
                   <div className="flex items-center gap-3">
                     <span className="font-bold">₹{row.amount}</span>
                     <button type="button" onClick={() => setLedger((p) => p.filter((x) => x.id !== row.id))} className="text-[#DC2626]"><Trash2 className="w-3.5 h-3.5" /></button>
@@ -338,6 +471,7 @@ export function CafeOpsTimeUtilityWorkspace({
 
       {mode === "customer-token-queue-manager" && (
         <div className="space-y-4">
+          <LocalDataNote />
           <div className="flex flex-wrap gap-2">
             <input type="text" value={tName} onChange={(e) => setTName(e.target.value)} placeholder="Customer Name" className="flex-1 px-3 py-2 rounded border text-xs" />
             <input type="text" value={tService} onChange={(e) => setTService(e.target.value)} placeholder="Service" className="px-3 py-2 rounded border text-xs" />
@@ -352,6 +486,11 @@ export function CafeOpsTimeUtilityWorkspace({
             >
               Issue Token #{nextToken}
             </button>
+          </div>
+          {tokensLoaded && tokens.length === 0 && <p className="text-xs text-[#64748B]">No tokens yet. Issue the first token above.</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={!tokens.some((t) => t.done)} onClick={() => setTokens((p) => p.filter((t) => !t.done))} className="px-3 py-1.5 rounded bg-white border border-[#CBD5E1] text-xs font-bold disabled:opacity-50">Clear Completed</button>
+            <button type="button" onClick={() => { if (window.confirm("Reset token numbering back to 1 and clear the queue?")) { setTokens([]); setNextToken(1); } }} className="px-3 py-1.5 rounded bg-white border border-[#FECACA] text-[#DC2626] text-xs font-bold">Reset Queue &amp; Numbering</button>
           </div>
           <div className="space-y-2">
             {tokens.map((t) => (
@@ -372,6 +511,7 @@ export function CafeOpsTimeUtilityWorkspace({
 
       {mode === "printing-job-order-register" && (
         <div className="space-y-4">
+          <LocalDataNote />
           <div className="flex flex-wrap gap-2">
             <input type="text" value={jCust} onChange={(e) => setJCust(e.target.value)} placeholder="Customer" className="px-3 py-2 rounded border text-xs" />
             <input type="text" value={jTask} onChange={(e) => setJTask(e.target.value)} placeholder="Print / Form Job" className="flex-1 px-3 py-2 rounded border text-xs" />
@@ -379,8 +519,10 @@ export function CafeOpsTimeUtilityWorkspace({
             <button
               type="button"
               onClick={() => {
-                if (!jTask.trim()) return;
-                setJobs((p) => [{ id: Date.now(), customer: jCust || "Walk-in", task: jTask, fee: jFee, paid: false }, ...p]);
+                if (!jTask.trim()) { setError("Enter the job details."); return; }
+                if (!Number.isFinite(jFee) || jFee < 0) { setError("Fee cannot be negative."); return; }
+                setError("");
+                setJobs((p) => [{ id: Date.now(), customer: jCust.trim() || "Walk-in", task: jTask.trim(), fee: jFee, paid: false }, ...p]);
                 setJTask("");
               }}
               className="px-4 py-2 rounded bg-[#059669] text-white text-xs font-bold"
@@ -388,6 +530,10 @@ export function CafeOpsTimeUtilityWorkspace({
               Add Job
             </button>
           </div>
+          {jobsLoaded && jobs.length === 0 && <p className="text-xs text-[#64748B]">No jobs yet. Add a print/form job above.</p>}
+          {jobs.length > 0 && (
+            <p className="text-xs font-bold text-[#475569]">Pending amount: ₹{jobs.filter((j) => !j.paid).reduce((s2, j) => s2 + j.fee, 0)} • Collected: ₹{jobs.filter((j) => j.paid).reduce((s2, j) => s2 + j.fee, 0)}</p>
+          )}
           <div className="space-y-2">
             {jobs.map((j) => (
               <div key={j.id} className="flex items-center justify-between p-3 rounded border text-xs">
@@ -399,6 +545,7 @@ export function CafeOpsTimeUtilityWorkspace({
                 >
                   {j.paid ? "PAID" : "PENDING"}
                 </button>
+                <button type="button" aria-label="Delete job" onClick={() => setJobs((p) => p.filter((x) => x.id !== j.id))} className="text-[#DC2626]"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             ))}
           </div>
@@ -406,37 +553,53 @@ export function CafeOpsTimeUtilityWorkspace({
       )}
 
       {mode === "computer-usage-timer" && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {pcs.map((pc) => {
-            const mins = Math.floor(pc.seconds / 60);
-            const secs = pc.seconds % 60;
-            const bill = ((pc.seconds / 3600) * pc.rateHr).toFixed(2);
-            return (
-              <div key={pc.id} className="p-4 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] space-y-3 text-center">
-                <div className="font-extrabold text-sm">{pc.name} (₹{pc.rateHr}/hr)</div>
-                <div className="text-2xl font-mono font-extrabold text-[#047857]">
-                  {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
+        <div className="space-y-4">
+          <LocalDataNote />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {pcs.map((pc) => {
+              const secsTotal = pcSeconds(pc);
+              const hrs = Math.floor(secsTotal / 3600);
+              const mins = Math.floor((secsTotal % 3600) / 60);
+              const secs = secsTotal % 60;
+              const bill = (secsTotal / 3600) * pc.rateHr;
+              const running = pc.startedAt !== null;
+              return (
+                <div key={pc.id} className="p-4 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] space-y-3 text-center">
+                  <div className="font-extrabold text-sm flex items-center justify-center gap-1.5">
+                    {pc.name} • ₹
+                    <input
+                      type="number" min={0} value={pc.rateHr} aria-label={`${pc.name} rate per hour`}
+                      onChange={(e) => setPcs((prev) => prev.map((x) => (x.id === pc.id ? { ...x, rateHr: Math.max(0, Number(e.target.value) || 0) } : x)))}
+                      className="w-16 px-1.5 py-0.5 rounded border text-xs text-center"
+                    />/hr
+                  </div>
+                  <div className="text-2xl font-mono font-extrabold text-[#047857]">
+                    {hrs > 0 ? `${hrs}:` : ""}{String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
+                  </div>
+                  <div className="text-xs font-bold">Bill: ₹{bill.toFixed(2)}{running ? " (running)" : ""}</div>
+                  <div className="flex justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPcs((prev) => prev.map((x) => x.id !== pc.id ? x : running
+                        ? { ...x, accumulatedSec: pcSeconds(x), startedAt: null }
+                        : { ...x, startedAt: Date.now() }))}
+                      className="px-3 py-1.5 rounded bg-[#059669] text-white text-xs font-bold"
+                    >
+                      {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { if (secsTotal === 0 || window.confirm(`Reset ${pc.name} timer? Current bill ₹${bill.toFixed(2)} will be cleared.`)) setPcs((prev) => prev.map((x) => (x.id === pc.id ? { ...x, accumulatedSec: 0, startedAt: null } : x))); }}
+                      className="px-3 py-1.5 rounded bg-white border text-xs font-bold"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="text-xs font-bold">Bill: ₹{bill}</div>
-                <div className="flex justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPcs((p) => p.map((x) => (x.id === pc.id ? { ...x, running: !x.running } : x)))}
-                    className="px-3 py-1.5 rounded bg-[#059669] text-white text-xs font-bold"
-                  >
-                    {pc.running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPcs((p) => p.map((x) => (x.id === pc.id ? { ...x, seconds: 0, running: false } : x)))}
-                    className="px-3 py-1.5 rounded bg-white border text-xs font-bold"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-[#64748B]">Timers use real clock time and keep running across page refreshes on this browser. Bill is pro-rata per second — round up to your minimum charge as per shop policy.</p>
         </div>
       )}
 
@@ -447,19 +610,19 @@ export function CafeOpsTimeUtilityWorkspace({
             <div className="text-3xl sm:text-5xl font-mono font-extrabold mt-2">
               {now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}
             </div>
-            <div className="text-xs text-slate-300 mt-1">{now.toDateString()}</div>
+            <div className="text-xs text-slate-300 mt-1">{now.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             {[
-              ["London (GMT)", "Europe/London"],
-              ["New York (EST)", "America/New_York"],
-              ["Dubai (GST)", "Asia/Dubai"],
-              ["Tokyo (JST)", "Asia/Tokyo"],
+              ["London", "Europe/London"],
+              ["New York", "America/New_York"],
+              ["Dubai", "Asia/Dubai"],
+              ["Tokyo", "Asia/Tokyo"],
             ].map(([lbl, tz]) => (
               <div key={tz} className="p-3 rounded-[10px] bg-[#F8FAFC] border text-center">
                 <div className="font-bold text-[#64748B]">{lbl}</div>
                 <div className="text-sm font-mono font-extrabold text-[#0F172A] mt-1">
-                  {now.toLocaleTimeString("en-US", { timeZone: tz })}
+                  {now.toLocaleTimeString("en-US", { timeZone: tz, timeZoneName: "short" })}
                 </div>
               </div>
             ))}
@@ -473,66 +636,113 @@ export function CafeOpsTimeUtilityWorkspace({
             <div className="text-xs font-bold uppercase text-[#64748B]">Stopwatch</div>
             <div className="text-3xl font-mono font-extrabold text-[#047857]">{(swMs / 1000).toFixed(1)}s</div>
             <div className="flex justify-center gap-2">
-              <button type="button" onClick={() => setSwRun((r) => !r)} className="px-4 py-2 rounded bg-[#059669] text-white text-xs font-bold">{swRun ? "Pause" : "Start"}</button>
-              <button type="button" onClick={() => { setSwRun(false); setSwMs(0); }} className="px-4 py-2 rounded bg-white border text-xs font-bold">Reset</button>
+              <button type="button" onClick={() => { if (swRun) { setSwAccumMs(swMs); setSwStartedAt(null); } else setSwStartedAt(Date.now()); }} className="px-4 py-2 rounded bg-[#059669] text-white text-xs font-bold">{swRun ? "Pause" : "Start"}</button>
+              <button type="button" onClick={() => { setSwStartedAt(null); setSwAccumMs(0); }} className="px-4 py-2 rounded bg-white border text-xs font-bold">Reset</button>
             </div>
           </div>
           <div className="p-5 rounded-[12px] border bg-[#F8FAFC] text-center space-y-3">
             <div className="text-xs font-bold uppercase text-[#64748B]">Countdown Timer</div>
             <div className="text-3xl font-mono font-extrabold text-[#1D4ED8]">{Math.floor(cdSec / 60)}:{String(cdSec % 60).padStart(2, "0")}</div>
+            <div className="flex justify-center items-center gap-2">
+              <input type="number" min={1} max={1440} value={cdInputMin} onChange={(e) => setCdInputMin(Number(e.target.value))} aria-label="Countdown minutes" className="w-20 px-2 py-2 rounded border text-xs text-center" />
+              <span className="text-xs font-bold">min</span>
+              <button type="button" onClick={() => {
+                const mins = Math.min(1440, Math.max(1, Math.floor(cdInputMin) || 5));
+                setCdTotalSec(mins * 60);
+                setCdRemainingSec(mins * 60);
+                setCdEndsAt(null);
+                setStatus("");
+              }} className="px-3 py-2 rounded bg-white border text-xs font-bold">Set</button>
+            </div>
             <div className="flex justify-center gap-2">
-              <button type="button" onClick={() => setCdRun((r) => !r)} className="px-4 py-2 rounded bg-[#1D4ED8] text-white text-xs font-bold">{cdRun ? "Pause" : "Start"}</button>
-              <button type="button" onClick={() => { setCdRun(false); setCdSec(300); }} className="px-4 py-2 rounded bg-white border text-xs font-bold">Reset 5m</button>
+              <button type="button" onClick={() => {
+                if (cdRun) { setCdRemainingSec(cdSec); setCdEndsAt(null); }
+                else if (cdRemainingSec > 0) { setStatus(""); setCdEndsAt(Date.now() + cdRemainingSec * 1000); }
+              }} className="px-4 py-2 rounded bg-[#1D4ED8] text-white text-xs font-bold">{cdRun ? "Pause" : "Start"}</button>
+              <button type="button" onClick={() => { setCdEndsAt(null); setCdRemainingSec(cdTotalSec); setStatus(""); }} className="px-4 py-2 rounded bg-white border text-xs font-bold">Reset</button>
             </div>
           </div>
         </div>
       )}
 
-      {mode === "timezone-converter" && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input type="datetime-local" value={tzInput} onChange={(e) => setTzInput(e.target.value)} className="px-3 py-2 rounded-[10px] border text-xs" />
-            <select value={targetTz} onChange={(e) => setTargetTz(e.target.value)} className="px-3 py-2 rounded-[10px] border text-xs font-bold">
-              <option value="America/New_York">New York (EST/EDT)</option>
-              <option value="Europe/London">London (GMT/BST)</option>
-              <option value="Asia/Dubai">Dubai (GST)</option>
-              <option value="Asia/Singapore">Singapore (SGT)</option>
-              <option value="Asia/Tokyo">Tokyo (JST)</option>
-            </select>
+      {mode === "timezone-converter" && (() => {
+        const parsed = tzInput ? new Date(tzInput) : null;
+        const valid = parsed !== null && !Number.isNaN(parsed.getTime());
+        const localTz = mounted ? Intl.DateTimeFormat().resolvedOptions().timeZone : "your device timezone";
+        return (
+          <div className="space-y-4">
+            <p className="text-[11px] text-[#64748B]">Enter a date/time in <strong>your device timezone ({localTz})</strong>; it is converted to the selected timezone below. India time (Asia/Kolkata) is always shown for reference.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input type="datetime-local" value={tzInput} onChange={(e) => setTzInput(e.target.value)} className="px-3 py-2 rounded-[10px] border text-xs" />
+              <select value={targetTz} onChange={(e) => setTargetTz(e.target.value)} className="px-3 py-2 rounded-[10px] border text-xs font-bold">
+                <option value="Asia/Kolkata">India (IST)</option>
+                <option value="America/New_York">New York</option>
+                <option value="Europe/London">London</option>
+                <option value="Asia/Dubai">Dubai</option>
+                <option value="Asia/Singapore">Singapore</option>
+                <option value="Asia/Tokyo">Tokyo</option>
+                <option value="Australia/Sydney">Sydney</option>
+              </select>
+            </div>
+            {valid ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-center text-sm font-bold">
+                <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857]">
+                  {targetTz}: {parsed.toLocaleString("en-IN", { timeZone: targetTz, dateStyle: "medium", timeStyle: "short" })}
+                </div>
+                <div className="p-4 rounded-[12px] bg-[#F8FAFC] border text-[#0F172A]">
+                  India (IST): {parsed.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#DC2626]">Select a valid date and time.</div>
+            )}
           </div>
-          <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center text-sm font-bold text-[#047857]">
-            Converted Time: {new Date(tzInput).toLocaleString("en-IN", { timeZone: targetTz })}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {mode === "holiday-calendar" && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {INDIAN_HOLIDAYS.map((h) => (
-            <div key={h.date} className="p-3 rounded-[10px] bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
-              <div className="font-bold text-[#059669]">{h.date}</div>
-              <div className="font-extrabold text-[#0F172A] mt-0.5">{h.name}</div>
-            </div>
-          ))}
+        <div className="space-y-4">
+          <p className="text-[11px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-[8px] px-3 py-2">
+            Selected major Indian holidays for <strong>2026</strong> only — this is not the complete official
+            gazetted/restricted holiday list, and state holidays differ. Festival dates that depend on moon
+            sighting (e.g. Eid) are tentative. Verify with the official source (DoPT / your state government
+            holiday list) before planning closures or appointments.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {INDIAN_HOLIDAYS.map((h) => {
+              const d = new Date(h.date + "T00:00:00");
+              return (
+                <div key={h.date} className="p-3 rounded-[10px] bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                  <div className="font-bold text-[#059669]">
+                    {d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} • {d.toLocaleDateString("en-IN", { weekday: "long" })}
+                  </div>
+                  <div className="font-extrabold text-[#0F172A] mt-0.5">{h.name}</div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
       {mode === "file-size-converter" && (() => {
-        const mult: Record<string, number> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
-        const bytes = fsVal * mult[fsUnit];
+        const mult: Record<string, number> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
+        const fsValid = Number.isFinite(fsVal) && fsVal >= 0;
+        const bytes = fsValid ? fsVal * mult[fsUnit] : 0;
         return (
           <div className="space-y-4">
             <div className="flex gap-2">
               <input type="number" value={fsVal} onChange={(e) => setFsVal(Number(e.target.value))} className="px-3 py-2 rounded border text-xs w-40" />
               <select value={fsUnit} onChange={(e) => setFsUnit(e.target.value as any)} className="px-3 py-2 rounded border text-xs font-bold">
-                {["B", "KB", "MB", "GB"].map((u) => <option key={u} value={u}>{u}</option>)}
+                {["B", "KB", "MB", "GB", "TB"].map((u) => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            {!fsValid && <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#DC2626]">File size cannot be negative.</div>}
+            {fsValid && <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
               {Object.entries(mult).map(([u, m]) => (
-                <div key={u} className="p-3 rounded bg-[#F8FAFC] border"><strong>{u}:</strong> {(bytes / m).toFixed(4)}</div>
+                <div key={u} className="p-3 rounded bg-[#F8FAFC] border"><strong>{u}:</strong> {Number((bytes / m).toPrecision(6)).toLocaleString("en-IN")}</div>
               ))}
-            </div>
+            </div>}
+            <p className="text-[11px] text-[#64748B]">Uses binary units (1 KB = 1024 bytes, as shown by Windows). Storage makers often use decimal (1 GB = 1000 MB), so a “64 GB” pen drive shows ~59.6 GB here.</p>
           </div>
         );
       })()}
@@ -541,16 +751,37 @@ export function CafeOpsTimeUtilityWorkspace({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="p-4 rounded-[12px] border bg-[#F8FAFC] space-y-3">
             <h3 className="text-xs font-bold">Create ZIP Archive</h3>
-            <input type="file" multiple onChange={(e) => setZipFiles(Array.from(e.target.files || []))} className="text-xs" />
+            <input type="file" multiple onChange={(e) => { setZipFiles(Array.from(e.target.files || [])); setError(""); }} className="text-xs" />
+            {zipFiles.length > 0 && (
+              <p className="text-[11px] text-[#475569]">{zipFiles.length} file(s), {(zipFiles.reduce((sum, f) => sum + f.size, 0) / 1048576).toFixed(2)} MB total. Files with the same name are renamed (name-1, name-2…) instead of overwriting.</p>
+            )}
             <button
               type="button"
               disabled={!zipFiles.length}
               onClick={async () => {
-                const zip = new JSZip();
-                for (const f of zipFiles) zip.file(f.name, await f.arrayBuffer());
-                const blob = await zip.generateAsync({ type: "blob" });
-                downloadBlob(blob, "archive.zip");
-                setStatus(`Created archive.zip with ${zipFiles.length} file(s)!`);
+                setError("");
+                try {
+                  const zip = new JSZip();
+                  const used = new Set<string>();
+                  for (const f of zipFiles) {
+                    let name = f.name;
+                    if (used.has(name)) {
+                      const dot = name.lastIndexOf(".");
+                      const base = dot > 0 ? name.slice(0, dot) : name;
+                      const ext = dot > 0 ? name.slice(dot) : "";
+                      let k = 1;
+                      while (used.has(`${base}-${k}${ext}`)) k++;
+                      name = `${base}-${k}${ext}`;
+                    }
+                    used.add(name);
+                    zip.file(name, await f.arrayBuffer());
+                  }
+                  const blob = await zip.generateAsync({ type: "blob" });
+                  downloadBlob(blob, "archive.zip");
+                  setStatus(`Created archive.zip with ${zipFiles.length} file(s)!`);
+                } catch {
+                  setError("Could not create the ZIP. Very large files may exceed browser memory — try fewer/smaller files.");
+                }
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#059669] text-white text-xs font-bold disabled:opacity-50"
             >
@@ -564,20 +795,34 @@ export function CafeOpsTimeUtilityWorkspace({
               accept=".zip"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
+                e.target.value = "";
                 if (!f) return;
-                const zip = await JSZip.loadAsync(await f.arrayBuffer());
-                const items: Array<{ name: string; blob: Blob }> = [];
-                for (const [name, entry] of Object.entries(zip.files)) {
-                  if (!entry.dir) items.push({ name, blob: await entry.async("blob") });
+                setError("");
+                setStatus("");
+                try {
+                  const zip = await JSZip.loadAsync(await f.arrayBuffer());
+                  const entries = Object.entries(zip.files).filter(([, entry]) => !entry.dir);
+                  if (entries.length > 1000) {
+                    setError(`This ZIP contains ${entries.length} files — too many to extract safely in the browser. Use a desktop extractor.`);
+                    return;
+                  }
+                  const items: Array<{ name: string; blob: Blob }> = [];
+                  for (const [name, entry] of entries) {
+                    items.push({ name, blob: await entry.async("blob") });
+                  }
+                  setExtractedEntries(items);
+                  setStatus(items.length ? `Found ${items.length} file(s) in ${f.name}.` : "This ZIP contains no files.");
+                } catch {
+                  setExtractedEntries([]);
+                  setError("Could not open this ZIP. It may be corrupted, password-protected, or not a valid ZIP file.");
                 }
-                setExtractedEntries(items);
               }}
               className="text-xs"
             />
             <div className="space-y-1 max-h-40 overflow-y-auto">
               {extractedEntries.map((en) => (
                 <div key={en.name} className="flex justify-between items-center text-xs bg-white p-2 rounded border">
-                  <span className="truncate">{en.name}</span>
+                  <span className="truncate">{en.name} <span className="text-[#94A3B8]">({(en.blob.size / 1024).toFixed(1)} KB)</span></span>
                   <button type="button" onClick={() => downloadBlob(en.blob, en.name.split("/").pop() || "file")} className="text-[#059669] font-bold">Download</button>
                 </div>
               ))}
@@ -592,12 +837,23 @@ export function CafeOpsTimeUtilityWorkspace({
             type="file"
             onChange={async (e) => {
               const f = e.target.files?.[0];
+              e.target.value = "";
               if (!f) return;
-              const buf = await f.arrayBuffer();
-              const toHex = (ab: ArrayBuffer) => Array.from(new Uint8Array(ab)).map((b) => b.toString(16).padStart(2, "0")).join("");
-              const sha256 = toHex(await crypto.subtle.digest("SHA-256", buf));
-              const sha1 = toHex(await crypto.subtle.digest("SHA-1", buf));
-              setInspectedFile({ name: f.name, size: f.size, type: f.type || "unknown", sha256, sha1 });
+              setError("");
+              if (!window.isSecureContext || !crypto?.subtle) {
+                setError("File hashing needs a secure (HTTPS) connection in this browser.");
+                return;
+              }
+              try {
+                const buf = await f.arrayBuffer();
+                const toHex = (ab: ArrayBuffer) => Array.from(new Uint8Array(ab)).map((b) => b.toString(16).padStart(2, "0")).join("");
+                const sha256 = toHex(await crypto.subtle.digest("SHA-256", buf));
+                const sha1 = toHex(await crypto.subtle.digest("SHA-1", buf));
+                setInspectedFile({ name: f.name, size: f.size, type: f.type || "unknown", sha256, sha1 });
+              } catch {
+                setInspectedFile(null);
+                setError("Could not hash this file. Very large files may exceed browser memory.");
+              }
             }}
             className="text-xs"
           />
@@ -606,7 +862,11 @@ export function CafeOpsTimeUtilityWorkspace({
               <div><strong>Name:</strong> {inspectedFile.name} ({inspectedFile.size} bytes)</div>
               <div><strong>MIME:</strong> {inspectedFile.type}</div>
               <div><strong>SHA-256:</strong> {inspectedFile.sha256}</div>
-              <div><strong>SHA-1:</strong> {inspectedFile.sha1}</div>
+              <div><strong>SHA-1 (legacy, not for security):</strong> {inspectedFile.sha1}</div>
+              <button type="button" onClick={async () => {
+                try { await navigator.clipboard.writeText(inspectedFile.sha256); setStatus("SHA-256 copied!"); }
+                catch { setError("Copy failed — select the hash and copy manually."); }
+              }} className="px-3 py-1.5 rounded bg-[#059669] text-white font-sans font-bold">Copy SHA-256</button>
             </div>
           )}
         </div>
@@ -615,12 +875,30 @@ export function CafeOpsTimeUtilityWorkspace({
       {mode === "text-to-speech-stt" && (
         <div className="space-y-4">
           <textarea rows={5} value={speechText} onChange={(e) => setSpeechText(e.target.value)} className="w-full p-3 rounded-[10px] border text-xs" />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-bold flex items-center gap-1.5">Language
+              <select value={speechLang} onChange={(e) => setSpeechLang(e.target.value as "en-IN" | "hi-IN")} className="px-2 py-1.5 rounded border text-xs font-bold">
+                <option value="en-IN">English (India)</option>
+                <option value="hi-IN">Hindi (हिन्दी)</option>
+              </select>
+            </label>
             <button
               type="button"
               onClick={() => {
+                setError("");
+                if (!("speechSynthesis" in window)) {
+                  setError("Text-to-Speech is not supported in this browser. Try Chrome or Edge.");
+                  return;
+                }
+                if (!speechText.trim()) {
+                  setError("Type some text first, then press Speak.");
+                  return;
+                }
                 window.speechSynthesis.cancel();
-                window.speechSynthesis.speak(new SpeechSynthesisUtterance(speechText));
+                const utter = new SpeechSynthesisUtterance(speechText);
+                utter.lang = speechLang;
+                utter.onerror = () => setError("Speech playback failed in this browser.");
+                window.speechSynthesis.speak(utter);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#059669] text-white text-xs font-bold"
             >
@@ -628,71 +906,156 @@ export function CafeOpsTimeUtilityWorkspace({
             </button>
             <button
               type="button"
+              onClick={() => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }}
+              className="px-4 py-2 rounded bg-white border border-[#CBD5E1] text-xs font-bold"
+            >
+              Stop Speaking
+            </button>
+            <button
+              type="button"
               onClick={() => {
+                setError("");
+                if (listening && recRef.current) {
+                  recRef.current.stop();
+                  return;
+                }
                 const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
                 if (!SR) {
-                  setError("Speech-to-Text is supported in Chrome / Edge browsers.");
+                  setError("Speech-to-Text is not supported in this browser. Use Chrome or Edge, and allow microphone access.");
                   return;
                 }
                 const rec = new SR();
-                rec.lang = "en-IN";
-                rec.onresult = (ev: any) => setSpeechText((p) => p + " " + ev.results[0][0].transcript);
+                recRef.current = rec;
+                rec.lang = speechLang;
+                rec.interimResults = false;
+                rec.onresult = (ev: any) => {
+                  const transcript = Array.from(ev.results).map((r: any) => r[0].transcript).join(" ");
+                  setSpeechText((prev) => (prev.trim() ? prev.trim() + " " + transcript : transcript));
+                };
+                rec.onerror = (ev: any) => {
+                  setListening(false);
+                  setError(
+                    ev?.error === "not-allowed"
+                      ? "Microphone access was blocked. Allow mic permission for this site in the browser address bar, then try again."
+                      : ev?.error === "no-speech"
+                        ? "No speech detected. Try again and speak clearly near the microphone."
+                        : "Speech recognition failed (" + (ev?.error || "unknown error") + "). Check mic and internet connection."
+                  );
+                };
                 rec.onend = () => setListening(false);
                 setListening(true);
-                rec.start();
+                try { rec.start(); } catch { setListening(false); }
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#0F172A] text-white text-xs font-bold"
             >
               {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              {listening ? "Listening..." : "Dictate via Mic"}
+              {listening ? "Stop Listening" : "Dictate via Mic"}
             </button>
           </div>
+          <p className="text-[11px] text-[#64748B]">Voices depend on your device/browser; Hindi speech needs a Hindi voice installed. Dictation in Chrome sends audio to Google&apos;s speech service for recognition.</p>
         </div>
       )}
 
-      {mode === "device-screen-browser-info" && typeof window !== "undefined" && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Screen:</strong> {window.screen.width} × {window.screen.height} px</div>
-          <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Viewport:</strong> {window.innerWidth} × {window.innerHeight} px</div>
-          <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Pixel Ratio (DPR):</strong> {window.devicePixelRatio}x</div>
-          <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Language:</strong> {navigator.language}</div>
-          <div className="p-3 rounded bg-[#F8FAFC] border sm:col-span-2 break-all"><strong>User Agent:</strong> {navigator.userAgent}</div>
-        </div>
+      {mode === "device-screen-browser-info" && (
+        mounted ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Screen:</strong> {window.screen.width} × {window.screen.height} px</div>
+            <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Browser Window:</strong> {window.innerWidth} × {window.innerHeight} px</div>
+            <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Pixel Ratio (DPR):</strong> {window.devicePixelRatio}x</div>
+            <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Language:</strong> {navigator.language}</div>
+            <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Timezone:</strong> {Intl.DateTimeFormat().resolvedOptions().timeZone}</div>
+            <div className="p-3 rounded bg-[#F8FAFC] border"><strong>Online:</strong> {navigator.onLine ? "Yes" : "No (offline)"} • <strong>CPU Cores:</strong> {navigator.hardwareConcurrency || "unknown"} • <strong>Touch Points:</strong> {navigator.maxTouchPoints}</div>
+            <div className="p-3 rounded bg-[#F8FAFC] border sm:col-span-2 break-all"><strong>User Agent:</strong> {navigator.userAgent}</div>
+          </div>
+        ) : (
+          <p className="text-xs text-[#64748B]">Reading device information…</p>
+        )
       )}
 
       {mode === "internet-speed-test" && (
         <div className="space-y-4 text-center">
+          <p className="text-[11px] text-[#64748B] max-w-xl mx-auto">
+            This test measures latency and download speed <strong>between your device and this
+            website&apos;s server</strong> — an estimate of your connection speed, not a certified
+            ISP speed test. Results vary with server load, Wi-Fi signal and other downloads.
+            The download part transfers about 1.3 MB per round (up to ~5 MB on fast connections),
+            which counts towards your data usage.
+          </p>
           <button
             type="button"
             disabled={testingSpeed}
             onClick={async () => {
               setTestingSpeed(true);
               setError("");
+              setStatus("");
+              setSpeedMbps(null);
+              setPingMs(null);
+              setSpeedDetail("");
               try {
-                const t0 = performance.now();
-                const res = await fetch("/pdf.worker.min.mjs?t=" + Date.now(), { cache: "no-store" });
-                const ping = Math.round(performance.now() - t0);
-                const blob = await res.blob();
-                const sec = Math.max(0.01, (performance.now() - t0) / 1000);
-                const mbps = ((blob.size * 8) / (sec * 1e6)).toFixed(2);
-                setPingMs(ping);
-                setSpeedMbps(mbps);
-              } catch {
-                setError("Could not complete speed test.");
+                if (!navigator.onLine) throw new Error("offline");
+                // 1) Latency: median of 5 small no-store requests (full round trip).
+                const samples: number[] = [];
+                for (let i = 0; i < 5; i++) {
+                  const t0 = performance.now();
+                  const res = await fetch(`/favicon.ico?latency=${Date.now()}-${i}`, { cache: "no-store" });
+                  if (!res.ok) throw new Error("latency request failed");
+                  await res.blob();
+                  samples.push(performance.now() - t0);
+                }
+                samples.sort((a, b) => a - b);
+                const median = Math.round(samples[Math.floor(samples.length / 2)]);
+                setPingMs(median);
+
+                // 2) Download throughput: fetch a ~1.3 MB same-origin file repeatedly
+                // (no-store) until at least ~1.5s of transfer is measured (max 4 rounds),
+                // so fast connections are not measured on a single tiny sample.
+                let totalBytes = 0;
+                let rounds = 0;
+                const dlStart = performance.now();
+                while (rounds < 4) {
+                  const res = await fetch(`/pdf.worker.min.mjs?speed=${Date.now()}-${rounds}`, { cache: "no-store" });
+                  if (!res.ok) throw new Error("download request failed");
+                  const blob = await res.blob();
+                  totalBytes += blob.size;
+                  rounds++;
+                  if ((performance.now() - dlStart) / 1000 >= 1.5) break;
+                }
+                const sec = (performance.now() - dlStart) / 1000;
+                if (sec <= 0 || totalBytes === 0) throw new Error("empty download");
+                const mbps = (totalBytes * 8) / (sec * 1e6);
+                setSpeedMbps(mbps.toFixed(2));
+                setSpeedDetail(
+                  `Downloaded ${(totalBytes / 1048576).toFixed(2)} MB in ${sec.toFixed(2)}s (${rounds} round${rounds === 1 ? "" : "s"}). Latency is the median of 5 small requests (min ${Math.round(samples[0])} ms).`
+                );
+              } catch (e: any) {
+                setSpeedMbps(null);
+                setPingMs(null);
+                setError(
+                  e?.message === "offline"
+                    ? "You appear to be offline. Connect to the internet and try again."
+                    : "Speed test failed — the server could not be reached. Check your connection and try again. No result was recorded."
+                );
               } finally {
                 setTestingSpeed(false);
               }
             }}
-            className="px-6 py-3 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
+            className="px-6 py-3 rounded-[10px] bg-[#059669] text-white text-xs font-bold disabled:opacity-60"
           >
-            {testingSpeed ? "Testing..." : "Run Speed & Latency Test"}
+            {testingSpeed ? "Testing…" : "Run Speed & Latency Test"}
           </button>
-          {speedMbps && (
+          {(speedMbps !== null || pingMs !== null) && (
             <div className="grid grid-cols-2 gap-3 max-w-md mx-auto text-xs">
-              <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0]"><div className="text-xl font-extrabold text-[#047857]">{speedMbps} Mbps</div>Throughput</div>
-              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border"><div className="text-xl font-extrabold">{pingMs} ms</div>Response Latency</div>
+              <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0]">
+                <div className="text-xl font-extrabold text-[#047857]">{speedMbps !== null ? `${speedMbps} Mbps` : "—"}</div>
+                Download (to this site&apos;s server)
+              </div>
+              <div className="p-4 rounded-[12px] bg-[#F8FAFC] border">
+                <div className="text-xl font-extrabold">{pingMs !== null ? `${pingMs} ms` : "—"}</div>
+                Latency (median)
+              </div>
             </div>
           )}
+          {speedDetail && <p className="text-[11px] text-[#64748B]">{speedDetail}</p>}
         </div>
       )}
 
@@ -705,13 +1068,27 @@ export function CafeOpsTimeUtilityWorkspace({
             placeholder="Start typing... Your notes are auto-saved in your browser."
             className="w-full p-4 rounded-[12px] border border-[#CBD5E1] text-sm"
           />
-          <button
-            type="button"
-            onClick={() => downloadBlob(new Blob([note], { type: "text/plain;charset=utf-8" }), "notepad.txt")}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
-          >
-            <Download className="w-4 h-4" /> Download .TXT
-          </button>
+          <LocalDataNote />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadBlob(new Blob([note], { type: "text/plain;charset=utf-8" }), "notepad.txt")}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
+            >
+              <Download className="w-4 h-4" /> Download .TXT
+            </button>
+            <button
+              type="button"
+              disabled={!note}
+              onClick={() => { if (window.confirm("Clear the whole note? This cannot be undone.")) setNote(""); }}
+              className="px-4 py-2 rounded-[10px] bg-white border border-[#FECACA] text-[#DC2626] text-xs font-bold disabled:opacity-50"
+            >
+              Clear Note
+            </button>
+            <span className="text-[11px] font-semibold text-[#64748B]">
+              {note.length} characters • {noteSaved ? "Auto-saved in this browser" : "Could not save (browser storage full/blocked) — download a copy now"}
+            </span>
+          </div>
         </div>
       )}
     </div>

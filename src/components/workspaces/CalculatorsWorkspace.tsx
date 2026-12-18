@@ -16,6 +16,11 @@ export type CalculatorMode =
   | "electricity-fuel-calculator"
   | "unit-converter";
 
+function InputError({ msg }: { msg: string }) {
+  return <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#DC2626]">{msg}</div>;
+}
+const badNum = (...ns: number[]) => ns.some((n) => !Number.isFinite(n));
+
 export function CalculatorsWorkspace({
   mode,
   title,
@@ -118,17 +123,20 @@ export function CalculatorsWorkspace({
       <h2 className="text-base font-bold text-[#0F172A]">{title}</h2>
 
       {mode === "date-difference-calculator" && (() => {
-        const d1 = new Date(dateA);
-        const d2 = new Date(dateB);
-        const diffMs = Math.abs(d2.getTime() - d1.getTime());
-        const days = Math.round(diffMs / 86400000);
+        const d1 = new Date(dateA + "T00:00:00");
+        const d2 = new Date(dateB + "T00:00:00");
+        const validDates = dateA !== "" && dateB !== "" && !Number.isNaN(d1.getTime()) && !Number.isNaN(d2.getTime());
+        const days = validDates ? Math.abs(Math.round((d2.getTime() - d1.getTime()) / 86400000)) : 0;
+        // Working days counted inclusively (both start and end date), computed arithmetically.
         let workDays = 0;
-        const start = d1 < d2 ? new Date(d1) : new Date(d2);
-        const end = d1 < d2 ? d2 : d1;
-        while (start <= end) {
-          const day = start.getDay();
-          if (day !== 0 && day !== 6) workDays++;
-          start.setDate(start.getDate() + 1);
+        if (validDates) {
+          const start = d1 < d2 ? d1 : d2;
+          const totalIncl = days + 1;
+          workDays = Math.floor(totalIncl / 7) * 5;
+          for (let i = 0; i < totalIncl % 7; i++) {
+            const day = (start.getDay() + Math.floor(totalIncl / 7) * 7 + i) % 7;
+            if (day !== 0 && day !== 6) workDays++;
+          }
         }
         return (
           <div className="space-y-4">
@@ -142,11 +150,12 @@ export function CalculatorsWorkspace({
                 <input type="date" value={dateB} onChange={(e) => setDateB(e.target.value)} className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
               </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {!validDates && <InputError msg="Please select both a valid start date and end date." />}
+            {validDates && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 ["Total Days", days],
                 ["Weeks", (days / 7).toFixed(1)],
-                ["Working Days", workDays],
+                ["Working Days (incl. both dates)", workDays],
                 ["Approx Months", (days / 30.44).toFixed(1)],
               ].map(([k, v]) => (
                 <div key={String(k)} className="p-3 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center">
@@ -154,7 +163,8 @@ export function CalculatorsWorkspace({
                   <div className="text-[11px] font-semibold text-[#059669]">{k}</div>
                 </div>
               ))}
-            </div>
+            </div>}
+            <p className="text-[11px] text-[#64748B]">Working days exclude Saturdays and Sundays only — public holidays are not deducted.</p>
           </div>
         );
       })()}
@@ -169,7 +179,7 @@ export function CalculatorsWorkspace({
               <input type="number" value={pctY} onChange={(e) => setPctY(Number(e.target.value))} className="flex-1 px-2.5 py-2 rounded border border-[#CBD5E1] text-xs" />
             </div>
             <div className="p-3 rounded bg-[#ECFDF5] text-sm font-extrabold text-[#047857]">
-              Result: {((pctX / 100) * pctY).toFixed(2)}
+              {badNum(pctX, pctY) ? "Enter valid numbers." : `Result: ${((pctX / 100) * pctY).toFixed(2)}`}
             </div>
           </div>
           <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
@@ -180,13 +190,18 @@ export function CalculatorsWorkspace({
               <input type="number" value={marksTotal} onChange={(e) => setMarksTotal(Number(e.target.value))} className="flex-1 px-2.5 py-2 rounded border border-[#CBD5E1] text-xs" />
             </div>
             <div className="p-3 rounded bg-[#ECFDF5] text-sm font-extrabold text-[#047857]">
-              Percentage: {marksTotal > 0 ? ((marksObtained / marksTotal) * 100).toFixed(2) : "0.00"}%
+              {badNum(marksObtained, marksTotal) || marksTotal <= 0
+                ? "Enter total marks greater than 0."
+                : marksObtained < 0
+                  ? "Marks obtained cannot be negative."
+                  : `Percentage: ${((marksObtained / marksTotal) * 100).toFixed(2)}%${marksObtained > marksTotal ? " (obtained exceeds total — check inputs)" : ""}`}
             </div>
           </div>
         </div>
       )}
 
       {mode === "gst-calculator" && (() => {
+        const gstValid = !badNum(gstAmount, gstRate) && gstAmount >= 0 && gstRate >= 0;
         const net = gstType === "exclusive" ? gstAmount : gstAmount / (1 + gstRate / 100);
         const gst = gstType === "exclusive" ? (gstAmount * gstRate) / 100 : gstAmount - net;
         const gross = net + gst;
@@ -200,7 +215,7 @@ export function CalculatorsWorkspace({
               <div>
                 <label className="block text-xs font-semibold mb-1">GST Slab (%)</label>
                 <select value={gstRate} onChange={(e) => setGstRate(Number(e.target.value))} className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs">
-                  {[5, 12, 18, 28].map((r) => <option key={r} value={r}>{r}% GST</option>)}
+                  {[0, 5, 12, 18, 28, 40].map((r) => <option key={r} value={r}>{r}% GST</option>)}
                 </select>
               </div>
               <div>
@@ -211,11 +226,12 @@ export function CalculatorsWorkspace({
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            {!gstValid && <InputError msg="Amount cannot be negative. Enter a valid amount." />}
+            {gstValid && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
               {[
                 ["Net Amount", `₹${net.toFixed(2)}`],
-                ["CGST", `₹${(gst / 2).toFixed(2)}`],
-                ["SGST", `₹${(gst / 2).toFixed(2)}`],
+                ["CGST (intra-state)", `₹${(gst / 2).toFixed(2)}`],
+                ["SGST (intra-state)", `₹${(gst / 2).toFixed(2)}`],
                 ["Total Amount", `₹${gross.toFixed(2)}`],
               ].map(([k, v]) => (
                 <div key={String(k)} className="p-3 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0]">
@@ -223,14 +239,16 @@ export function CalculatorsWorkspace({
                   <div className="text-[11px] font-semibold text-[#059669]">{k}</div>
                 </div>
               ))}
-            </div>
+            </div>}
+            <p className="text-[11px] text-[#64748B]">CGST + SGST split applies to intra-state sales; for inter-state sales the full GST amount is charged as IGST. Verify the applicable slab for your goods/service on the official GST portal.</p>
           </div>
         );
       })()}
 
       {mode === "emi-loan-calculator" && (() => {
+        const emiValid = !badNum(loanPrincipal, loanRate, loanMonths) && loanPrincipal > 0 && loanRate >= 0 && loanMonths >= 1;
         const r = loanRate / 12 / 100;
-        const n = Math.max(1, loanMonths);
+        const n = Math.max(1, Math.round(loanMonths));
         const emi = r === 0 ? loanPrincipal / n : (loanPrincipal * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
         const total = emi * n;
         const interest = total - loanPrincipal;
@@ -250,7 +268,8 @@ export function CalculatorsWorkspace({
                 <input type="number" value={loanMonths} onChange={(e) => setLoanMonths(Number(e.target.value))} className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+            {!emiValid && <InputError msg="Enter a loan amount above 0, a rate of 0% or more, and tenure of at least 1 month." />}
+            {emiValid && <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
               {[
                 ["Monthly EMI", `₹${Math.round(emi).toLocaleString("en-IN")}`],
                 ["Total Interest", `₹${Math.round(interest).toLocaleString("en-IN")}`],
@@ -261,12 +280,14 @@ export function CalculatorsWorkspace({
                   <div className="text-[11px] font-semibold text-[#059669]">{k}</div>
                 </div>
               ))}
-            </div>
+            </div>}
+            <p className="text-[11px] text-[#64748B]">Reducing-balance EMI estimate; excludes processing fees, insurance and prepayment charges. Actual bank EMI may differ slightly due to rounding.</p>
           </div>
         );
       })()}
 
       {mode === "interest-calculator" && (() => {
+        const intValid = !badNum(intP, intR, intT) && intP >= 0 && intR >= 0 && intT >= 0;
         const si = (intP * intR * intT) / 100;
         const ciTotal = intP * Math.pow(1 + intR / (100 * intFreq), intFreq * intT);
         const ci = ciTotal - intP;
@@ -294,7 +315,8 @@ export function CalculatorsWorkspace({
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {!intValid && <InputError msg="Principal, rate and time cannot be negative." />}
+            {intValid && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0]">
                 <div className="text-xs font-bold text-[#64748B]">Simple Interest</div>
                 <div className="text-lg font-extrabold text-[#0F172A]">₹{si.toFixed(2)}</div>
@@ -305,7 +327,7 @@ export function CalculatorsWorkspace({
                 <div className="text-lg font-extrabold text-[#047857]">₹{ci.toFixed(2)}</div>
                 <div className="text-xs text-[#047857]">Total: ₹{ciTotal.toFixed(2)}</div>
               </div>
-            </div>
+            </div>}
           </div>
         );
       })()}
@@ -319,7 +341,9 @@ export function CalculatorsWorkspace({
               <input type="number" value={discPct} onChange={(e) => setDiscPct(Number(e.target.value))} placeholder="Discount %" className="px-3 py-2 rounded border border-[#CBD5E1] text-xs" />
             </div>
             <div className="text-xs font-bold text-[#047857]">
-              Final Price: ₹{(mrp * (1 - discPct / 100)).toFixed(2)} (You Save ₹{((mrp * discPct) / 100).toFixed(2)})
+              {badNum(mrp, discPct) || mrp < 0 || discPct < 0 || discPct > 100
+                ? <span className="text-[#DC2626]">Enter MRP ≥ 0 and discount between 0% and 100%.</span>
+                : <>Final Price: ₹{(mrp * (1 - discPct / 100)).toFixed(2)} (You Save ₹{((mrp * discPct) / 100).toFixed(2)})</>}
             </div>
           </div>
           <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
@@ -329,8 +353,9 @@ export function CalculatorsWorkspace({
               <input type="number" value={sellPrice} onChange={(e) => setSellPrice(Number(e.target.value))} placeholder="Selling Price" className="px-3 py-2 rounded border border-[#CBD5E1] text-xs" />
             </div>
             <div className={`text-xs font-bold ${sellPrice >= costPrice ? "text-[#047857]" : "text-[#DC2626]"}`}>
-              {sellPrice >= costPrice ? "Profit" : "Loss"}: ₹{Math.abs(sellPrice - costPrice).toFixed(2)} (
-              {costPrice > 0 ? ((Math.abs(sellPrice - costPrice) / costPrice) * 100).toFixed(1) : "0"}%)
+              {badNum(costPrice, sellPrice) || costPrice <= 0 || sellPrice < 0
+                ? <span className="text-[#DC2626]">Cost price must be above 0 and selling price cannot be negative.</span>
+                : <>{sellPrice >= costPrice ? "Profit" : "Loss"}: ₹{Math.abs(sellPrice - costPrice).toFixed(2)} ({((Math.abs(sellPrice - costPrice) / costPrice) * 100).toFixed(1)}% on cost price)</>}
             </div>
           </div>
         </div>
@@ -351,26 +376,33 @@ export function CalculatorsWorkspace({
               </select>
             </div>
           </div>
-          <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center">
-            <div className="text-2xl font-extrabold text-[#047857]">{(cgpa * cgpaScale).toFixed(2)}%</div>
-            <div className="text-xs text-[#059669]">Equivalent Percentage • 4.0 GPA Scale: {((cgpa / 10) * 4).toFixed(2)} / 4.0</div>
-          </div>
+          {badNum(cgpa) || cgpa < 0 || cgpa > 10 ? (
+            <InputError msg="CGPA must be between 0 and 10." />
+          ) : (
+            <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center">
+              <div className="text-2xl font-extrabold text-[#047857]">{(cgpa * cgpaScale).toFixed(2)}%</div>
+              <div className="text-xs text-[#059669]">Equivalent Percentage • Approx. 4.0 GPA Scale (linear): {((cgpa / 10) * 4).toFixed(2)} / 4.0</div>
+            </div>
+          )}
+          <p className="text-[11px] text-[#64748B]">Conversion formulas vary by board/university — confirm the formula your institution prescribes before using this on an application.</p>
         </div>
       )}
 
       {mode === "average-ratio-fraction-calculator" && (() => {
-        const nums = numList.split(/[,\s]+/).map(Number).filter((n) => !Number.isNaN(n));
+        const nums = numList.split(/[,\s]+/).filter((t) => t.trim() !== "").map(Number).filter((n) => Number.isFinite(n));
         const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
-        const g = gcd(ratioA || 1, ratioB || 1);
+        const ratioValid = Number.isInteger(ratioA) && Number.isInteger(ratioB) && ratioA > 0 && ratioB > 0;
+        const g = ratioValid ? gcd(ratioA, ratioB) : 1;
+        const fracValid = [frac1N, frac1D, frac2N, frac2D].every(Number.isInteger) && frac1D !== 0 && frac2D !== 0;
         const fNum = frac1N * frac2D + frac2N * frac1D;
-        const fDen = frac1D * frac2D || 1;
-        const fg = gcd(fNum, fDen);
+        const fDen = frac1D * frac2D;
+        const fg = fracValid && fNum !== 0 ? gcd(fNum, fDen) : 1;
         return (
           <div className="space-y-4">
             <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
               <label className="block text-xs font-bold">Average Calculator (comma separated)</label>
               <input type="text" value={numList} onChange={(e) => setNumList(e.target.value)} className="w-full px-3 py-2 rounded border border-[#CBD5E1] text-xs" />
-              <div className="text-xs font-bold text-[#047857]">Count: {nums.length} • Sum: {nums.reduce((a, b) => a + b, 0)} • Average: {avg.toFixed(2)}</div>
+              <div className="text-xs font-bold text-[#047857]">{nums.length ? <>Count: {nums.length} • Sum: {nums.reduce((a, b) => a + b, 0)} • Average: {avg.toFixed(2)}</> : <span className="text-[#DC2626]">Enter at least one number, e.g. 10, 20, 30.</span>}</div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
@@ -380,7 +412,7 @@ export function CalculatorsWorkspace({
                   <span>:</span>
                   <input type="number" value={ratioB} onChange={(e) => setRatioB(Number(e.target.value))} className="w-20 px-2 py-1.5 rounded border border-[#CBD5E1] text-xs" />
                 </div>
-                <div className="text-xs font-bold text-[#047857]">Simplified: {ratioA / g} : {ratioB / g}</div>
+                <div className="text-xs font-bold text-[#047857]">{ratioValid ? <>Simplified: {ratioA / g} : {ratioB / g}</> : <span className="text-[#DC2626]">Enter positive whole numbers.</span>}</div>
               </div>
               <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
                 <label className="block text-xs font-bold">Add Fractions</label>
@@ -391,7 +423,7 @@ export function CalculatorsWorkspace({
                   <input type="number" value={frac2N} onChange={(e) => setFrac2N(Number(e.target.value))} className="w-12 px-2 py-1 rounded border" />/
                   <input type="number" value={frac2D} onChange={(e) => setFrac2D(Number(e.target.value))} className="w-12 px-2 py-1 rounded border" />
                 </div>
-                <div className="text-xs font-bold text-[#047857]">Result: {fNum / fg} / {fDen / fg} ({(fNum / fDen).toFixed(3)})</div>
+                <div className="text-xs font-bold text-[#047857]">{fracValid ? <>Result: {fNum === 0 ? "0" : `${fNum / fg} / ${fDen / fg}`} ({(fNum / fDen).toFixed(3)})</> : <span className="text-[#DC2626]">Use whole numbers; denominators cannot be 0.</span>}</div>
               </div>
             </div>
           </div>
@@ -401,7 +433,9 @@ export function CalculatorsWorkspace({
       {mode === "time-hours-calculator" && (() => {
         const [sh, sm] = timeStart.split(":").map(Number);
         const [eh, em] = timeEnd.split(":").map(Number);
+        const timeValid = [sh, sm, eh, em].every(Number.isFinite) && !badNum(hourlyRate) && hourlyRate >= 0;
         let mins = eh * 60 + em - (sh * 60 + sm);
+        const overnight = mins < 0;
         if (mins < 0) mins += 1440;
         const hrs = mins / 60;
         return (
@@ -420,25 +454,32 @@ export function CalculatorsWorkspace({
                 <input type="number" value={hourlyRate} onChange={(e) => setHourlyRate(Number(e.target.value))} className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
               </div>
             </div>
-            <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center">
-              <div className="text-xl font-extrabold text-[#047857]">{Math.floor(mins / 60)}h {mins % 60}m ({hrs.toFixed(2)} hrs)</div>
-              <div className="text-xs text-[#059669]">Estimated Pay: ₹{(hrs * hourlyRate).toFixed(2)}</div>
-            </div>
+            {!timeValid ? <InputError msg="Select both times and enter an hourly rate of 0 or more." /> : (
+              <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center">
+                <div className="text-xl font-extrabold text-[#047857]">{Math.floor(mins / 60)}h {mins % 60}m ({hrs.toFixed(2)} hrs)</div>
+                <div className="text-xs text-[#059669]">Estimated Pay: ₹{(hrs * hourlyRate).toFixed(2)}{overnight ? " • End time treated as next day (overnight shift)" : ""}</div>
+              </div>
+            )}
           </div>
         );
       })()}
 
       {mode === "salary-income-tax-calculator" && (() => {
+        // FY 2025-26 (AY 2026-27), new regime u/s 115BAC, salary income:
+        // slabs 0-4L nil, 4-8L 5%, 8-12L 10%, 12-16L 15%, 16-20L 20%, 20-24L 25%, >24L 30%;
+        // standard deduction ₹75,000; s.87A rebate up to ₹60,000 for taxable income up to ₹12L,
+        // with marginal relief just above ₹12L (tax capped at income above ₹12L).
+        const taxValid = !badNum(annualIncome) && annualIncome >= 0;
         const taxable = Math.max(0, annualIncome - 75000);
         let tax = 0;
-        if (taxable > 1200000) {
-          if (taxable > 400000) tax += Math.min(400000, taxable - 400000) * 0.05;
-          if (taxable > 800000) tax += Math.min(400000, taxable - 800000) * 0.1;
-          if (taxable > 1200000) tax += Math.min(400000, taxable - 1200000) * 0.15;
-          if (taxable > 1600000) tax += Math.min(400000, taxable - 1600000) * 0.2;
-          if (taxable > 2000000) tax += Math.min(400000, taxable - 2000000) * 0.25;
-          if (taxable > 2400000) tax += (taxable - 2400000) * 0.3;
-        }
+        if (taxable > 400000) tax += Math.min(400000, taxable - 400000) * 0.05;
+        if (taxable > 800000) tax += Math.min(400000, taxable - 800000) * 0.1;
+        if (taxable > 1200000) tax += Math.min(400000, taxable - 1200000) * 0.15;
+        if (taxable > 1600000) tax += Math.min(400000, taxable - 1600000) * 0.2;
+        if (taxable > 2000000) tax += Math.min(400000, taxable - 2000000) * 0.25;
+        if (taxable > 2400000) tax += (taxable - 2400000) * 0.3;
+        if (taxable <= 1200000) tax = 0; // s.87A rebate covers full tax up to ₹12L taxable
+        else tax = Math.min(tax, taxable - 1200000); // marginal relief
         const cess = tax * 0.04;
         const totalTax = tax + cess;
         return (
@@ -447,10 +488,11 @@ export function CalculatorsWorkspace({
               <label className="block text-xs font-semibold mb-1">Annual Gross Salary / Income (₹)</label>
               <input type="number" value={annualIncome} onChange={(e) => setAnnualIncome(Number(e.target.value))} className="w-full px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+            {!taxValid && <InputError msg="Annual income cannot be negative." />}
+            {taxValid && <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
               {[
                 ["Monthly Gross", `₹${Math.round(annualIncome / 12).toLocaleString("en-IN")}`],
-                ["Est. Annual Tax (New Regime)", `₹${Math.round(totalTax).toLocaleString("en-IN")}`],
+                ["Est. Annual Tax (New Regime, FY 2025-26)", `₹${Math.round(totalTax).toLocaleString("en-IN")}`],
                 ["Monthly In-Hand", `₹${Math.round((annualIncome - totalTax) / 12).toLocaleString("en-IN")}`],
               ].map(([k, v]) => (
                 <div key={String(k)} className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0]">
@@ -458,7 +500,8 @@ export function CalculatorsWorkspace({
                   <div className="text-[11px] font-semibold text-[#059669]">{k}</div>
                 </div>
               ))}
-            </div>
+            </div>}
+            <p className="text-[11px] text-[#64748B]">Estimate for FY 2025-26 (AY 2026-27), new tax regime, salary income only: standard deduction ₹75,000, Section 87A rebate up to ₹12 lakh taxable income with marginal relief, plus 4% health &amp; education cess. Excludes surcharge, special-rate income (e.g. capital gains), other deductions/exemptions and PF/ESI. Verify on incometax.gov.in before filing.</p>
           </div>
         );
       })()}
@@ -468,23 +511,27 @@ export function CalculatorsWorkspace({
           <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
             <h3 className="text-xs font-bold">Electricity Bill Estimator</h3>
             <div className="grid grid-cols-3 gap-2">
-              <input type="number" value={watts} onChange={(e) => setWatts(Number(e.target.value))} placeholder="Watts" className="px-2 py-1.5 rounded border text-xs" />
-              <input type="number" value={hoursDay} onChange={(e) => setHoursDay(Number(e.target.value))} placeholder="Hrs/Day" className="px-2 py-1.5 rounded border text-xs" />
-              <input type="number" value={unitCost} onChange={(e) => setUnitCost(Number(e.target.value))} placeholder="₹/Unit" className="px-2 py-1.5 rounded border text-xs" />
+              <input type="number" value={watts} onChange={(e) => setWatts(Number(e.target.value))} placeholder="Watts" aria-label="Watts" className="px-2 py-1.5 rounded border text-xs" />
+              <input type="number" value={hoursDay} onChange={(e) => setHoursDay(Number(e.target.value))} placeholder="Hrs/Day" aria-label="Hours per day" className="px-2 py-1.5 rounded border text-xs" />
+              <input type="number" value={unitCost} onChange={(e) => setUnitCost(Number(e.target.value))} placeholder="₹/Unit" aria-label="Rupees per unit" className="px-2 py-1.5 rounded border text-xs" />
             </div>
             <div className="text-xs font-bold text-[#047857]">
-              Monthly Units: {(((watts * hoursDay) / 1000) * 30).toFixed(1)} kWh • Bill: ₹{((((watts * hoursDay) / 1000) * 30) * unitCost).toFixed(2)}
+              {badNum(watts, hoursDay, unitCost) || watts < 0 || hoursDay < 0 || hoursDay > 24 || unitCost < 0
+                ? <span className="text-[#DC2626]">Enter watts ≥ 0, hours/day between 0 and 24, and unit cost ≥ 0.</span>
+                : <>Monthly Units (30 days): {(((watts * hoursDay) / 1000) * 30).toFixed(1)} kWh • Est. Bill: ₹{((((watts * hoursDay) / 1000) * 30) * unitCost).toFixed(2)} (excludes fixed charges &amp; slab rates)</>}
             </div>
           </div>
           <div className="p-4 rounded-[12px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
             <h3 className="text-xs font-bold">Fuel Cost Calculator</h3>
             <div className="grid grid-cols-3 gap-2">
-              <input type="number" value={tripKm} onChange={(e) => setTripKm(Number(e.target.value))} placeholder="Distance km" className="px-2 py-1.5 rounded border text-xs" />
-              <input type="number" value={mileage} onChange={(e) => setMileage(Number(e.target.value))} placeholder="km/L" className="px-2 py-1.5 rounded border text-xs" />
-              <input type="number" value={fuelPrice} onChange={(e) => setFuelPrice(Number(e.target.value))} placeholder="₹/L" className="px-2 py-1.5 rounded border text-xs" />
+              <input type="number" value={tripKm} onChange={(e) => setTripKm(Number(e.target.value))} placeholder="Distance km" aria-label="Distance in km" className="px-2 py-1.5 rounded border text-xs" />
+              <input type="number" value={mileage} onChange={(e) => setMileage(Number(e.target.value))} placeholder="km/L" aria-label="Mileage km per litre" className="px-2 py-1.5 rounded border text-xs" />
+              <input type="number" value={fuelPrice} onChange={(e) => setFuelPrice(Number(e.target.value))} placeholder="₹/L" aria-label="Fuel price per litre" className="px-2 py-1.5 rounded border text-xs" />
             </div>
             <div className="text-xs font-bold text-[#047857]">
-              Fuel Needed: {(tripKm / (mileage || 1)).toFixed(2)} L • Total Cost: ₹{((tripKm / (mileage || 1)) * fuelPrice).toFixed(2)}
+              {badNum(tripKm, mileage, fuelPrice) || tripKm < 0 || mileage <= 0 || fuelPrice < 0
+                ? <span className="text-[#DC2626]">Enter distance ≥ 0, mileage above 0 km/L, and fuel price ≥ 0.</span>
+                : <>Fuel Needed: {(tripKm / mileage).toFixed(2)} L • Total Cost: ₹{((tripKm / mileage) * fuelPrice).toFixed(2)}</>}
             </div>
           </div>
         </div>
@@ -529,8 +576,11 @@ export function CalculatorsWorkspace({
               </select>
             </div>
             <div className="p-4 rounded-[12px] bg-[#ECFDF5] border border-[#A7F3D0] text-center text-lg font-extrabold text-[#047857]">
-              {unitInput} {unitFrom} = {convertUnit().toFixed(4)} {unitTo}
+              {badNum(unitInput)
+                ? <span className="text-sm text-[#DC2626]">Enter a valid number.</span>
+                : <>{unitInput} {unitFrom} = {Number(convertUnit().toPrecision(8))} {unitTo}</>}
             </div>
+            <p className="text-[11px] text-[#64748B]">gal = US gallon, ton = metric tonne (1000 kg).{unitCat === "temp" && ((unitFrom === "C" && unitInput < -273.15) || (unitFrom === "F" && unitInput < -459.67) || (unitFrom === "K" && unitInput < 0)) ? " Note: input is below absolute zero, which is physically impossible." : ""}</p>
           </div>
         );
       })()}

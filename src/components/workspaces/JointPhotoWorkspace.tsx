@@ -26,9 +26,12 @@ const PURPOSE_CHIPS = [
 export function JointPhotoWorkspace() {
   const [p1, setP1] = useState<HTMLImageElement | null>(null);
   const [p2, setP2] = useState<HTMLImageElement | null>(null);
-  const [names, setNames] = useState("Ramesh Kumar & Sunita Devi");
+  const [names, setNames] = useState("");
   const [purpose, setPurpose] = useState("Joint Account");
-  const [dateStr, setDateStr] = useState(new Date().toISOString().slice(0, 10));
+  const [dateStr, setDateStr] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
   const [divider, setDivider] = useState<DividerStyle>("white");
   const [sheetPreset, setSheetPreset] = useState<SheetPreset>("4-a4");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -39,16 +42,26 @@ export function JointPhotoWorkspace() {
   const p2Ref = useRef<HTMLInputElement | null>(null);
 
   const loadPerson = (file: File, slot: 1 | 2) => {
-    if (!file.type.startsWith("image/")) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStatusMsg("Unsupported file. Upload a JPG, PNG, or WEBP photo.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setStatusMsg("File exceeds 15 MB. Choose a smaller photo.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
         if (slot === 1) setP1(img);
         else setP2(img);
+        setStatusMsg(`Person ${slot} photo loaded.`);
       };
+      img.onerror = () => setStatusMsg("Could not read that image. Try another JPG or PNG.");
       img.src = reader.result as string;
     };
+    reader.onerror = () => setStatusMsg("Could not read that file.");
     reader.readAsDataURL(file);
   };
 
@@ -57,7 +70,7 @@ export function JointPhotoWorkspace() {
       ctx.fillStyle = "rgb(255, 255, 255)";
       ctx.fillRect(x, y, w, h);
 
-      const stripH = names.trim() ? Math.round(h * 0.16) : 0;
+      const stripH = names.trim() || purpose.trim() || dateStr ? Math.round(h * 0.16) : 0;
       const photoH = h - stripH;
       const gap = divider === "white" ? Math.round(w * 0.025) : divider === "boxed" ? Math.round(w * 0.04) : 0;
       const halfW = (w - gap) / 2;
@@ -97,7 +110,7 @@ export function JointPhotoWorkspace() {
         ctx.fillStyle = "rgb(15, 23, 42)";
         ctx.textAlign = "center";
         ctx.font = `bold ${Math.max(14, Math.round(stripH * 0.38))}px sans-serif`;
-        ctx.fillText(names, x + w / 2, y + photoH + stripH * 0.48, w - 20);
+        if (names.trim()) ctx.fillText(names, x + w / 2, y + photoH + stripH * 0.48, w - 20);
         ctx.fillStyle = "rgb(71, 85, 105)";
         ctx.font = `500 ${Math.max(12, Math.round(stripH * 0.28))}px sans-serif`;
         ctx.fillText(`${purpose}${dateStr ? ` • ${dateStr}` : ""}`, x + w / 2, y + photoH + stripH * 0.84, w - 20);
@@ -165,6 +178,10 @@ export function JointPhotoWorkspace() {
   }, [renderPreview]);
 
   const exportJpg = () => {
+    if (!p1 || !p2) {
+      setStatusMsg("Upload both persons' photos before downloading.");
+      return;
+    }
     if (!canvasRef.current) return;
     const link = document.createElement("a");
     link.download = `joint-photo-${sheetPreset}.jpg`;
@@ -174,19 +191,34 @@ export function JointPhotoWorkspace() {
   };
 
   const exportPdf = (printNow: boolean) => {
+    if (!p1 || !p2) {
+      setStatusMsg("Upload both persons' photos before downloading.");
+      return;
+    }
     if (!canvasRef.current) return;
-    const format = sheetPreset === "2-4x6" ? [101.6, 152.4] : "a4";
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format });
-    const wMm = sheetPreset === "2-4x6" ? 101.6 : 210;
-    const hMm = sheetPreset === "2-4x6" ? 152.4 : 297;
-    pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, wMm, hMm);
-    if (printNow) {
-      pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
-      setStatusMsg("Opened print sheet in new tab.");
-    } else {
-      pdf.save("joint-photo-sheet.pdf");
-      setStatusMsg("Downloaded A4 PDF sheet.");
+    try {
+      // Single card canvas is 900 x 680 px = 76.2 x 57.6 mm at 300 DPI;
+      // it must not be stretched onto a full A4 page.
+      const format =
+        sheetPreset === "2-4x6" ? [101.6, 152.4] : sheetPreset === "single" ? [76.2, 57.6] : "a4";
+      const pdf = new jsPDF({
+        orientation: sheetPreset === "single" ? "landscape" : "portrait",
+        unit: "mm",
+        format,
+      });
+      const wMm = sheetPreset === "2-4x6" ? 101.6 : sheetPreset === "single" ? 76.2 : 210;
+      const hMm = sheetPreset === "2-4x6" ? 152.4 : sheetPreset === "single" ? 57.6 : 297;
+      pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, wMm, hMm);
+      if (printNow) {
+        pdf.autoPrint();
+        const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+        setStatusMsg(win ? "Opened print sheet in new tab. Print at 100% scale." : "Print window was blocked. Allow pop-ups or download the PDF.");
+      } else {
+        pdf.save("joint-photo-sheet.pdf");
+        setStatusMsg("Downloaded PDF sheet.");
+      }
+    } catch {
+      setStatusMsg("Could not create the PDF. Try downloading the JPG instead.");
     }
   };
 
@@ -248,6 +280,8 @@ export function JointPhotoWorkspace() {
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) loadPerson(f, 1); }}
                 onClick={() => p1Ref.current?.click()}
                 className="flex flex-col items-center justify-center gap-1 rounded-[var(--radius-lg)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] py-3 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
               >
@@ -256,6 +290,8 @@ export function JointPhotoWorkspace() {
               </button>
               <button
                 type="button"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) loadPerson(f, 2); }}
                 onClick={() => p2Ref.current?.click()}
                 className="flex flex-col items-center justify-center gap-1 rounded-[var(--radius-lg)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] py-3 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
               >
@@ -265,16 +301,16 @@ export function JointPhotoWorkspace() {
               <input
                 ref={p1Ref}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                onChange={(e) => e.target.files?.[0] && loadPerson(e.target.files[0], 1)}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) loadPerson(f, 1); }}
               />
               <input
                 ref={p2Ref}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                onChange={(e) => e.target.files?.[0] && loadPerson(e.target.files[0], 2)}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) loadPerson(f, 2); }}
               />
             </div>
           </div>
@@ -285,6 +321,7 @@ export function JointPhotoWorkspace() {
             </span>
             <input
               type="text"
+              aria-label="Applicant names for bottom strip"
               value={names}
               onChange={(e) => setNames(e.target.value)}
               placeholder="Applicant Names (Bottom Strip)"
@@ -365,7 +402,7 @@ export function JointPhotoWorkspace() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-default)] pt-4">
             <span className="text-xs text-[var(--color-text-muted)]">
-              {statusMsg || "300 DPI Studio Output • Official Joint Certificate Ready"}
+              {statusMsg || "300 DPI sheet • Check names and date before printing"}
             </span>
             <div className="flex flex-wrap gap-2">
               <button
