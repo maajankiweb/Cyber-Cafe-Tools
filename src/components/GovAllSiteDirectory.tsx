@@ -37,7 +37,10 @@ import {
   GOV_CATEGORIES,
   GOV_REQUIRED_DOCS,
   GOV_WEBSITES,
+  PORTAL_DOMAIN_KIND_LABEL,
   getGovScope,
+  getPortalDomainKind,
+  getPortalHostname,
   matchesGovSearch,
   type GovCategory,
   type GovCategoryId,
@@ -67,15 +70,28 @@ interface RecentVisitEntry {
   visitedAt: number;
 }
 
+const GOV_CATEGORY_IDS = new Set<string>(GOV_CATEGORIES.map((c) => c.id));
+
+function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function isValidRecentEntry(value: unknown): value is RecentVisitEntry {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (
-    typeof item.url === "string" &&
+    isHttpUrl(item.url) &&
     typeof item.id === "string" &&
     typeof item.name === "string" &&
     typeof item.category === "string" &&
     typeof item.categoryId === "string" &&
+    GOV_CATEGORY_IDS.has(item.categoryId) &&
     typeof item.visitedAt === "number" &&
     Number.isFinite(item.visitedAt)
   );
@@ -87,20 +103,28 @@ function isValidCustomPortal(value: unknown): value is CustomPortal {
   return (
     typeof item.id === "string" &&
     typeof item.name === "string" &&
-    typeof item.url === "string" &&
+    item.name.trim().length > 0 &&
+    isHttpUrl(item.url) &&
     typeof item.category === "string" &&
     typeof item.categoryId === "string" &&
+    GOV_CATEGORY_IDS.has(item.categoryId) &&
     typeof item.description === "string"
   );
 }
 
 function normalizeHttpUrl(raw: string): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  // Reject javascript:, data:, file:, vbscript: and every other scheme.
+  const schemeMatch = trimmed.match(/^([a-z][a-z0-9+.-]*):/i);
+  if (schemeMatch && !/^https?$/i.test(schemeMatch[1])) return null;
   const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(withProto);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    // Reject embedded credentials (https://gov.in@evil.example phishing shape).
+    if (parsed.username || parsed.password) return null;
+    if (!parsed.hostname.includes(".") && parsed.hostname !== "localhost") return null;
     return parsed.toString();
   } catch {
     return null;
@@ -145,6 +169,30 @@ function safeWriteLocalStorage(key: string, value: unknown): void {
   } catch {
     // Graceful fallback when localStorage is unavailable or full
   }
+}
+
+function DomainKindBadge({ url, isCustom }: { url: string; isCustom?: boolean }) {
+  const kind = getPortalDomainKind(url);
+  const host = getPortalHostname(url);
+  const label = isCustom ? "Custom link — added by you" : PORTAL_DOMAIN_KIND_LABEL[kind];
+  const styles = isCustom
+    ? "bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]"
+    : kind === "gov"
+    ? "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]"
+    : kind === "official-body"
+    ? "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]"
+    : "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]";
+  return (
+    <span
+      className={`mt-2 inline-flex max-w-full items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${styles}`}
+      title={host ? `${label} · ${host}` : label}
+    >
+      <span className="truncate">
+        {label}
+        {host ? ` · ${host}` : ""}
+      </span>
+    </span>
+  );
 }
 
 function CategoryIcon({
@@ -277,7 +325,10 @@ export function GovAllSiteDirectory() {
         if (!isValidRecentEntry(item)) continue;
         if (seenUrls.has(item.url)) continue;
         seenUrls.add(item.url);
-        cleaned.push(item);
+        cleaned.push({
+          ...item,
+          description: typeof item.description === "string" ? item.description : "",
+        });
         if (cleaned.length >= MAX_RECENT) break;
       }
       return cleaned;
@@ -402,11 +453,21 @@ export function GovAllSiteDirectory() {
       setCustomError("Please enter a valid website URL (e.g. https://example.gov.in).");
       return;
     }
+    const stripSlash = (u: string) => u.replace(/\/+$/, "").toLowerCase();
+    const duplicate = [...customPortals, ...GOV_WEBSITES].find(
+      (site) => stripSlash(site.url) === stripSlash(normalizedUrl)
+    );
+    if (duplicate) {
+      setCustomError(
+        `This URL is already listed as "${duplicate.name}". Search for it instead of adding a duplicate.`
+      );
+      return;
+    }
     const categoryObj =
       GOV_CATEGORIES.find((c) => c.id === customCategoryId) ?? GOV_CATEGORIES[0];
 
     const newPortal: CustomPortal = {
-      id: `custom-${Date.now()}`,
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: trimmedName,
       url: normalizedUrl,
       category: categoryObj.name,
@@ -480,6 +541,14 @@ export function GovAllSiteDirectory() {
   const filteredSections = useMemo(() => {
     if (activeTab === "recently-visited") return [];
 
+    // Cross-category listings (e.g. DigiLocker under Exams and Identity) stay
+    // in the full directory, but identical name+URL cards are collapsed in
+    // search results so they do not look like duplicates.
+    // Service-specific entries sharing one portal URL (Caste / Income /
+    // Residential on RTPS) have different names and are kept.
+    const collapseIdentical = query.trim().length > 0;
+    const seenNameUrl = new Set<string>();
+
     return GOV_CATEGORIES.filter(
       (cat) => selectedCategory === "all" || cat.id === selectedCategory
     )
@@ -488,7 +557,13 @@ export function GovAllSiteDirectory() {
           if (site.categoryId !== cat.id) return false;
           if (activeTab === "favorites" && !site.isFavorite) return false;
           if (scopeFilter !== "all" && getGovScope(site) !== scopeFilter) return false;
-          return matchesGovSearch(site, query);
+          if (!matchesGovSearch(site, query)) return false;
+          if (collapseIdentical) {
+            const key = `${site.name.toLowerCase()}|${site.url.toLowerCase()}`;
+            if (seenNameUrl.has(key)) return false;
+            seenNameUrl.add(key);
+          }
+          return true;
         });
         return { category: cat, items };
       })
@@ -529,14 +604,15 @@ export function GovAllSiteDirectory() {
       <section className="hero-emerald-gradient rounded-[22px] px-5 sm:px-8 py-8 sm:py-10 text-center text-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.12)]">
         <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[11.5px] font-semibold mb-3">
           <Globe className="w-3.5 h-3.5 text-[#A2F1E6]" aria-hidden="true" />
-          <span>{allWebsites.length} Official Indian &amp; Bihar Portals</span>
+          <span>{GOV_WEBSITES.length} Indian &amp; Bihar Portal Listings</span>
         </span>
 
         <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
           Government All Websites Directory
         </h1>
         <p className="mt-2.5 text-xs sm:text-sm text-white/95 max-w-2xl mx-auto leading-relaxed">
-          All Important Indian &amp; Bihar Government Websites at One Place.
+          Important Indian &amp; Bihar government websites and official-body portals at one
+          place. Check the domain label on each card before entering any details.
         </p>
 
         {/* Prominent Search Bar */}
@@ -582,6 +658,16 @@ export function GovAllSiteDirectory() {
           </span>
         </div>
       </section>
+
+      {/* Domain trust legend */}
+      <p className="text-[11.5px] text-[#475569] leading-relaxed" role="note">
+        <strong className="text-[#047857]">Govt website</strong> = gov.in / nic.in / ac.in
+        domain. <strong className="text-[#B45309]">Official body</strong> = official
+        organisation (e.g. IBPS, SBI, RBI, IRCTC, Bihar Board) on a non-government domain.{" "}
+        <strong className="text-[#B91C1C]">Non-gov — verify domain</strong> = not a
+        government domain; confirm the address before use.{" "}
+        <strong>Custom link</strong> = added by you in this browser, not verified by us.
+      </p>
 
       {/* Primary View Tabs + Scope Toggle + Add Custom Portal */}
       <section
@@ -839,6 +925,7 @@ export function GovAllSiteDirectory() {
               {filteredRecentVisits.map((entry) => {
                 const cat = categoryMap.get(entry.categoryId);
                 const isFav = favoriteSet.has(entry.id);
+                const stillListed = allWebsites.some((site) => site.id === entry.id);
                 const docsChecklist = GOV_REQUIRED_DOCS[entry.id];
                 return (
                   <article
@@ -856,7 +943,8 @@ export function GovAllSiteDirectory() {
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
 
-                    {/* Favorite toggle top-right */}
+                    {/* Favorite toggle top-right (only while still listed) */}
+                    {stillListed && (
                     <button
                       type="button"
                       onClick={() => toggleFavorite({ id: entry.id, name: entry.name })}
@@ -880,6 +968,7 @@ export function GovAllSiteDirectory() {
                         aria-hidden="true"
                       />
                     </button>
+                    )}
 
                     {/* Centered Icon */}
                     <span
@@ -908,6 +997,11 @@ export function GovAllSiteDirectory() {
                       <Clock className="w-3 h-3 text-[#047857] shrink-0" aria-hidden="true" />
                       <span>{formatVisitDateTime(entry.visitedAt)}</span>
                     </div>
+
+                    <DomainKindBadge
+                      url={entry.url}
+                      isCustom={customIdSet.has(entry.id)}
+                    />
 
                     {docsChecklist && (
                       <button
@@ -1104,10 +1198,11 @@ export function GovAllSiteDirectory() {
                         {site.name}
                       </h3>
 
-                      {/* Short Description (No URL) */}
                       <p className="mt-1 text-[11px] text-[#64748B] leading-snug line-clamp-2">
                         {site.description}
                       </p>
+
+                      <DomainKindBadge url={site.url} isCustom={isCustom} />
 
                       {/* Docs Needed Badge */}
                       {docsChecklist && (
@@ -1219,6 +1314,11 @@ export function GovAllSiteDirectory() {
               ))}
             </ul>
 
+            <p className="text-[11px] text-[#64748B] leading-relaxed">
+              Indicative checklist only — document, size and fee requirements change.
+              Confirm the current requirements on the official portal before applying.
+            </p>
+
             {docsModalData.checklist.note && (
               <p className="text-xs text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-[10px] px-3 py-2">
                 <strong>Operator Note:</strong> {docsModalData.checklist.note}
@@ -1304,6 +1404,7 @@ export function GovAllSiteDirectory() {
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
                   placeholder="e.g. Patliputra University Portal"
+                  autoFocus
                   className="w-full px-3 py-2 rounded-[10px] border border-[#E2E8F0] text-xs sm:text-sm text-[#0F172A] outline-none focus:border-[#047857]"
                   required
                 />
@@ -1322,6 +1423,8 @@ export function GovAllSiteDirectory() {
                   value={customUrl}
                   onChange={(e) => setCustomUrl(e.target.value)}
                   placeholder="e.g. https://ppup.ac.in/"
+                  inputMode="url"
+                  autoComplete="off"
                   className="w-full px-3 py-2 rounded-[10px] border border-[#E2E8F0] text-xs sm:text-sm text-[#0F172A] outline-none focus:border-[#047857]"
                   required
                 />

@@ -11,14 +11,33 @@ const SAMPLES: Record<string, string> = {
     "All applicants are requested to bring their original Aadhaar card, 10th marksheet, and passport size photograph before 5:00 PM.",
 };
 
-const toAlternating = (s: string) =>
-  s
-    .split("")
-    .map((c, i) => (i % 2 === 0 ? c.toLowerCase() : c.toUpperCase()))
+const toAlternating = (s: string) => {
+  let letterIdx = 0;
+  return Array.from(s)
+    .map((c) => {
+      if (!/[a-zA-Z]/.test(c)) return c;
+      const out = letterIdx % 2 === 0 ? c.toLowerCase() : c.toUpperCase();
+      letterIdx += 1;
+      return out;
+    })
     .join("");
+};
+
+// Reverse by grapheme cluster so Devanagari matras / emoji are not torn apart.
+const reverseGraphemes = (s: string) => {
+  const Seg = (Intl as any).Segmenter;
+  if (Seg) {
+    return Array.from(new Seg(undefined, { granularity: "grapheme" }).segment(s), (x: any) => x.segment)
+      .reverse()
+      .join("");
+  }
+  return Array.from(s).reverse().join("");
+};
 
 const toTitleCase = (s: string) =>
-  s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  s
+    .toLowerCase()
+    .replace(/(^|[^a-zA-Z'])([a-z])/g, (_m, pre, c) => pre + c.toUpperCase());
 
 const toSentenceCase = (s: string) =>
   s.toLowerCase().replace(/(^\s*\w|[.!?]\s+\w)/g, (c) => c.toUpperCase());
@@ -27,23 +46,33 @@ export function FontConverterWorkspace() {
   const [inputText, setInputText] = useState(SAMPLES["Notice Title"]);
   const [outputText, setOutputText] = useState(SAMPLES["Notice Title"]);
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const applyTransform = (fn: (s: string) => string) => {
     setOutputText(fn(inputText));
   };
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(outputText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    if (!outputText) { setNotice("Nothing to copy — output is empty."); return; }
+    try {
+      await navigator.clipboard.writeText(outputText);
+      setNotice("");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setNotice("Copy failed — select the output text and copy it manually (Ctrl+C).");
+    }
   };
 
   const downloadTxt = () => {
+    if (!outputText) { setNotice("Nothing to download — output is empty."); return; }
     const blob = new Blob([outputText], { type: "text/plain;charset=utf-8" });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    a.href = url;
     a.download = "converted-text.txt";
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -83,6 +112,17 @@ export function FontConverterWorkspace() {
             </button>
           ))}
         </div>
+
+        <p className="text-xs text-[var(--color-text-muted)]">
+          Note: this tool changes letter case and text formatting only — it does not convert
+          KrutiDev ↔ Unicode Hindi fonts (use the Hindi Font Converter tool for that).
+          Transformations apply to the <strong>Input</strong> text; use “Transfer Back” to chain
+          another transform on the result. Slug / snake_case keep only ASCII letters and digits,
+          so Hindi text is removed by those two options.
+        </p>
+        {notice && (
+          <p role="alert" className="text-xs font-semibold text-[var(--color-error-text)]">{notice}</p>
+        )}
 
         {/* Input & Output Boxes */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -145,7 +185,7 @@ export function FontConverterWorkspace() {
                 fn: (s: string) => Array.from(new Set(s.split(/\r?\n/))).join("\n"),
               },
               { label: "Strip HTML Tags", fn: (s: string) => s.replace(/<[^>]*>/g, "") },
-              { label: "Reverse Characters", fn: (s: string) => s.split("").reverse().join("") },
+              { label: "Reverse Characters", fn: reverseGraphemes },
             ].map((btn) => (
               <button
                 key={btn.label}
@@ -177,7 +217,16 @@ export function FontConverterWorkspace() {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              if (!outputText) { setNotice("Nothing to print — output is empty."); return; }
+              const win = window.open("", "_blank", "noopener,noreferrer");
+              if (!win) { setNotice("Print window was blocked — allow popups, or copy the text instead."); return; }
+              const esc = outputText.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+              win.document.write(`<html><head><title>Converted Text</title></head><body><pre style="font-family:sans-serif;white-space:pre-wrap;font-size:14pt">${esc}</pre></body></html>`);
+              win.document.close();
+              win.focus();
+              win.print();
+            }}
             className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] px-3 py-2 text-xs font-semibold text-[var(--color-text-primary)]"
           >
             <Printer className="h-4 w-4" /> Print

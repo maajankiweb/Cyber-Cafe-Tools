@@ -3,34 +3,216 @@
 import { useState } from "react";
 import { Copy, Plus, Printer, Trash2 } from "lucide-react";
 
-const KRUTI_TO_UNI: Array<[string, string]> = [
-  ["k", "ा"], ["f", "ि"], ["h", "ी"], ["q", "ु"], ["w", "ू"],
-  ["s", "े"], ["S", "ै"], ["ks", "ो"], ["kS", "ौ"], ["a", "ं"],
-  ["d", "क"], ["[k", "ख"], ["x", "ग"], ["?k", "घ"], ["p", "च"],
-  ["N", "छ"], ["t", "ज"], [">", "झ"], ["V", "ट"], ["B", "ठ"],
-  ["M", "ड"], ["<", "ढ"], [".k", "ण"], ["r", "त"], ["Fk", "थ"],
-  ["n", "द"], ["/k", "ध"], ["u", "न"], ["i", "प"], ["Q", "फ"],
-  ["c", "ब"], ["Hk", "भ"], ["e", "म"], [";", "य"], ["j", "र"],
-  ["y", "ल"], ["o", "व"], ["'k", "श"], ["\"k", "ष"], ["l", "स"],
-  ["g", "ह"], ["v", "अ"], ["vk", "आ"], ["b", "इ"], ["bZ", "ई"],
-  ["m", "उ"], ["Å", "ऊ"], [",", "ए"], [",s", "ऐ"], ["vks", "ओ"],
-  ["vkS", "औ"],
+// KrutiDev 010 <-> Unicode (Mangal) conversion.
+// KrutiDev stores Hindi in visual order: the ि matra key (f) is typed BEFORE its
+// consonant cluster and the reph (Z) AFTER the syllable it sits on, so a plain
+// character swap produces wrong text (कि -> िक, कर्म -> कमZ). Both directions
+// below parse syllables and reorder ि / reph, and map half letters + common
+// conjuncts (क्ष त्र ज्ञ श्र द्ध द्य द्व ...). Rare conjuncts fall back to
+// half-letter + full-letter; Devanagari digits become ASCII digits.
+type KrutiUnit = { u: string; t: "cons" | "half" | "conj" | "matra" | "sign" | "vowel" | "other" | "i" | "reph" | "joiner" };
+
+const KRUTI_TOKENS: Array<[string, string, KrutiUnit["t"]]> = [
+  // conjuncts / special glyphs
+  ["{k", "क्ष", "conj"], ["=", "त्र", "conj"], ["K", "ज्ञ", "conj"], ["J", "श्र", "conj"],
+  [")", "द्ध", "conj"], ["|", "द्य", "conj"], ["}", "द्व", "conj"], ["ä", "क्त", "conj"],
+  ["Ùk", "त्त", "conj"], ["ô", "क्क", "conj"], ["í", "द्द", "conj"], ["ê", "ट्ट", "conj"],
+  ["Ø", "क्र", "conj"], ["à", "ह्न", "conj"], ["á", "ह्य", "conj"], ["ã", "ह्म", "conj"],
+  ["Ñ", "कृ", "cons"], ["#", "रु", "cons"], [":", "रू", "cons"], ["â", "हृ", "cons"],
+  // independent vowels (longest first matters: vkS / vks / vk before v)
+  ["vkS", "औ", "vowel"], ["vks", "ओ", "vowel"], ["vk", "आ", "vowel"], ["bZ", "ई", "vowel"],
+  [",s", "ऐ", "vowel"], ["v‚", "ऑ", "vowel"], ["v", "अ", "vowel"], ["b", "इ", "vowel"],
+  ["m", "उ", "vowel"], ["Å", "ऊ", "vowel"], ["_", "ऋ", "vowel"], [",", "ए", "vowel"],
+  // consonants with stem (half key + k) before the half keys themselves
+  ["[k", "ख", "cons"], ["?k", "घ", "cons"], [".k", "ण", "cons"], ["Fk", "थ", "cons"],
+  ["/k", "ध", "cons"], ["Hk", "भ", "cons"], ["'k", "श", "cons"], ['"k', "ष", "cons"],
+  ["d", "क", "cons"], ["x", "ग", "cons"], ["p", "च", "cons"], ["N", "छ", "cons"],
+  ["t", "ज", "cons"], [">", "झ", "cons"], ["V", "ट", "cons"], ["B", "ठ", "cons"],
+  ["M", "ड", "cons"], ["<", "ढ", "cons"], ["r", "त", "cons"], ["n", "द", "cons"],
+  ["u", "न", "cons"], ["i", "प", "cons"], ["Q", "फ", "cons"], ["c", "ब", "cons"],
+  ["e", "म", "cons"], [";", "य", "cons"], ["j", "र", "cons"], ["y", "ल", "cons"],
+  ["o", "व", "cons"], ["l", "स", "cons"], ["g", "ह", "cons"], ["³", "ङ", "cons"],
+  ["¥", "ञ", "cons"],
+  // half letters
+  ["D", "क्", "half"], ["[", "ख्", "half"], ["X", "ग्", "half"], ["P", "च्", "half"],
+  ["T", "ज्", "half"], ["R", "त्", "half"], ["F", "थ्", "half"], ["/", "ध्", "half"],
+  ["U", "न्", "half"], ["I", "प्", "half"], ["C", "ब्", "half"], ["E", "म्", "half"],
+  ["Y", "ल्", "half"], ["O", "व्", "half"], ["'", "श्", "half"], ["L", "स्", "half"],
+  // matras / signs (ks, kS before k)
+  ["ks", "ो", "matra"], ["kS", "ौ", "matra"], ["k", "ा", "matra"], ["h", "ी", "matra"],
+  ["q", "ु", "matra"], ["w", "ू", "matra"], ["s", "े", "matra"], ["S", "ै", "matra"],
+  ["`", "ृ", "matra"], ["‚", "ॉ", "matra"],
+  ["a", "ं", "sign"], ["¡", "ँ", "sign"], ["%", "ः", "sign"], ["~", "्", "sign"],
+  ["+", "़", "sign"],
+  // reorder markers + ra-phala
+  ["f", "ि", "i"], ["Z", "र्", "reph"], ["z", "्र", "joiner"], ["ª", "्र", "joiner"],
+  // punctuation as stored by KrutiDev
+  ["A", "।", "other"], ["]", ",", "other"], ["-", ".", "other"], ["\\", "?", "other"],
+  ["&", "-", "other"], ["@", "/", "other"],
 ];
+const KRUTI_SORTED = [...KRUTI_TOKENS].sort((a, b) => b[0].length - a[0].length);
 
 function convertKrutiToUnicode(input: string): string {
-  let out = input;
-  const sorted = [...KRUTI_TO_UNI].sort((a, b) => b[0].length - a[0].length);
-  for (const [k, u] of sorted) {
-    out = out.split(k).join(u);
+  const units: KrutiUnit[] = [];
+  let i = 0;
+  while (i < input.length) {
+    const hit = KRUTI_SORTED.find(([k]) => input.startsWith(k, i));
+    if (hit) { units.push({ u: hit[1], t: hit[2] }); i += hit[0].length; }
+    else { units.push({ u: input[i], t: "other" }); i += 1; }
   }
-  return out;
+  const chunks: string[] = [];
+  let pendingI = false;
+  for (let idx = 0; idx < units.length; idx++) {
+    const un = units[idx];
+    if (un.t === "i") { pendingI = true; continue; }
+    if (un.t === "reph") {
+      if (chunks.length) chunks[chunks.length - 1] = "र्" + chunks[chunks.length - 1];
+      else chunks.push("र्");
+      continue;
+    }
+    if (un.t === "cons" || un.t === "half" || un.t === "conj") {
+      if (pendingI) {
+        // ि belongs after the whole cluster: collect half/conjunct continuations.
+        // ि covers the first consonant, extended only when that consonant is
+        // itself a half letter / ra-phala cluster (स्थिति, प्रिय) — not into the
+        // next syllable (हिन्दी = fg + Unh, विद्यालय = fo + |k...).
+        let cluster = un.u;
+        let last = un;
+        while (idx + 1 < units.length) {
+          const nx = units[idx + 1];
+          if (nx.t === "sign" && nx.u === "़") { cluster += nx.u; idx++; continue; }
+          if (nx.t === "joiner" || last.t === "half") {
+            if (nx.t === "cons" || nx.t === "half" || nx.t === "conj" || nx.t === "joiner") {
+              cluster += nx.u; last = nx; idx++; continue;
+            }
+          }
+          break;
+        }
+        chunks.push(cluster + "ि");
+        pendingI = false;
+        continue;
+      }
+      if (chunks.length && chunks[chunks.length - 1].endsWith("्")) chunks[chunks.length - 1] += un.u;
+      else chunks.push(un.u);
+      continue;
+    }
+    if (un.t === "joiner") {
+      if (chunks.length) chunks[chunks.length - 1] += un.u; else chunks.push(un.u);
+      continue;
+    }
+    if (un.t === "matra" || un.t === "sign") {
+      if (chunks.length) chunks[chunks.length - 1] += un.u; else chunks.push(un.u);
+      continue;
+    }
+    if (pendingI) { chunks.push("ि"); pendingI = false; }
+    chunks.push(un.u);
+  }
+  if (pendingI) chunks.push("ि");
+  return chunks.join("");
 }
 
+const UNI_CONS: Record<string, string> = {
+  क: "d", ख: "[k", ग: "x", घ: "?k", ङ: "³", च: "p", छ: "N", ज: "t", झ: ">", ञ: "¥",
+  ट: "V", ठ: "B", ड: "M", ढ: "<", ण: ".k", त: "r", थ: "Fk", द: "n", ध: "/k", न: "u",
+  प: "i", फ: "Q", ब: "c", भ: "Hk", म: "e", य: ";", र: "j", ल: "y", व: "o", श: "'k",
+  ष: '"k', स: "l", ह: "g",
+};
+const UNI_HALF: Record<string, string> = {
+  क: "D", ख: "[", ग: "X", च: "P", ज: "T", त: "R", थ: "F", ध: "/", न: "U", प: "I",
+  ब: "C", म: "E", ल: "Y", व: "O", श: "'", स: "L",
+};
+const UNI_CONJ: Record<string, string> = {
+  क्ष: "{k", त्र: "=", ज्ञ: "K", श्र: "J", द्ध: ")", द्य: "|", द्व: "}", क्त: "ä",
+  त्त: "Ùk", क्क: "ô", द्द: "í", ट्ट: "ê", क्र: "Ø", ह्न: "à", ह्य: "á", ह्म: "ã",
+};
+const UNI_VOWEL: Record<string, string> = {
+  अ: "v", आ: "vk", इ: "b", ई: "bZ", उ: "m", ऊ: "Å", ऋ: "_", ए: ",", ऐ: ",s",
+  ओ: "vks", औ: "vkS", ऑ: "v‚",
+};
+const UNI_MATRA: Record<string, string> = {
+  "ा": "k", "ी": "h", "ु": "q", "ू": "w", "े": "s", "ै": "S", "ो": "ks", "ौ": "kS", "ृ": "`", "ॉ": "‚",
+};
+const UNI_SIGN: Record<string, string> = { "ं": "a", "ँ": "¡", "ः": "%", "़": "+" };
+const UNI_PUNCT: Record<string, string> = {
+  "।": "A", "॥": "AA", ",": "]", ".": "-", "?": "\\", "-": "&", "/": "@", ":": "%",
+};
+
 function convertUnicodeToKruti(input: string): string {
-  let out = input;
-  const sorted = [...KRUTI_TO_UNI].sort((a, b) => b[1].length - a[1].length);
-  for (const [k, u] of sorted) {
-    out = out.split(u).join(k);
+  const chars = Array.from(input.normalize("NFC"));
+  let out = "";
+  let i = 0;
+  const isCons = (c?: string) => !!c && c in UNI_CONS;
+  while (i < chars.length) {
+    const c = chars[i];
+    if (isCons(c)) {
+      // Parse one syllable: [र् reph] cluster [ि] [matra] [signs]
+      let reph = false;
+      const cluster: Array<{ cons: string; nukta: boolean }> = [];
+      let j = i;
+      if (c === "र" && chars[j + 1] === "्" && isCons(chars[j + 2])) { reph = true; j += 2; }
+      while (isCons(chars[j])) {
+        const cons = chars[j];
+        const nukta = chars[j + 1] === "़";
+        cluster.push({ cons, nukta });
+        j += nukta ? 2 : 1;
+        if (chars[j] === "्" && isCons(chars[j + 1])) { j += 1; continue; }
+        break;
+      }
+      const trailingHalant = chars[j] === "्";
+      if (trailingHalant) j += 1;
+      let iMatra = false;
+      let matra = "";
+      if (chars[j] === "ि") { iMatra = true; j += 1; }
+      else if (chars[j] && chars[j] in UNI_MATRA) { matra = chars[j]; j += 1; }
+      let signs = "";
+      while (chars[j] && chars[j] in UNI_SIGN && chars[j] !== "़") { signs += UNI_SIGN[chars[j]]; j += 1; }
+
+      const clusterStr = cluster.map((x) => x.cons).join("्");
+      let glyph: string;
+      if (cluster.length === 1 && !cluster[0].nukta && matra === "ु" && clusterStr === "र") { glyph = "#"; matra = ""; }
+      else if (cluster.length === 1 && !cluster[0].nukta && matra === "ू" && clusterStr === "र") { glyph = ":"; matra = ""; }
+      else if (cluster.length === 1 && !cluster[0].nukta && matra === "ृ" && clusterStr === "क") { glyph = "Ñ"; matra = ""; }
+      else if (cluster.length === 1 && !cluster[0].nukta && matra === "ृ" && clusterStr === "ह") { glyph = "â"; matra = ""; }
+      else if (
+        cluster.length > 1 && !cluster[cluster.length - 1].nukta &&
+        ((cluster[cluster.length - 1].cons === "क" && matra === "ृ") ||
+          (cluster[cluster.length - 1].cons === "र" && (matra === "ु" || matra === "ू")) ||
+          (cluster[cluster.length - 1].cons === "ह" && matra === "ृ"))
+      ) {
+        const lastCons = cluster[cluster.length - 1].cons;
+        const special = lastCons === "क" ? "Ñ" : lastCons === "ह" ? "â" : matra === "ु" ? "#" : ":";
+        glyph =
+          cluster.slice(0, -1).map((x) => (!x.nukta && UNI_HALF[x.cons] ? UNI_HALF[x.cons] : UNI_CONS[x.cons] + (x.nukta ? "+" : "") + "~")).join("") +
+          special;
+        matra = "";
+      }
+      else if (UNI_CONJ[clusterStr] && cluster.every((x) => !x.nukta)) glyph = UNI_CONJ[clusterStr];
+      else if (cluster.length === 2 && cluster[1].cons === "र" && cluster.every((x) => !x.nukta)) {
+        glyph = UNI_CONS[cluster[0].cons] + (cluster[0].cons === "ट" || cluster[0].cons === "ड" ? "ª" : "z");
+      } else {
+        glyph = cluster
+          .map((x, k) => {
+            const base = UNI_CONS[x.cons] + (x.nukta ? "+" : "");
+            if (k < cluster.length - 1 || trailingHalant) {
+              return !x.nukta && UNI_HALF[x.cons] ? UNI_HALF[x.cons] : base + "~";
+            }
+            return base;
+          })
+          .join("");
+      }
+      out += (iMatra ? "f" : "") + glyph + (matra ? UNI_MATRA[matra] : "") + signs + (reph ? "Z" : "");
+      i = j;
+      continue;
+    }
+    if (c in UNI_VOWEL) {
+      out += UNI_VOWEL[c];
+      i += 1;
+      while (chars[i] && chars[i] in UNI_SIGN && chars[i] !== "़") { out += UNI_SIGN[chars[i]]; i += 1; }
+      continue;
+    }
+    if (c >= "०" && c <= "९") { out += String(c.charCodeAt(0) - "०".charCodeAt(0)); i += 1; continue; }
+    out += UNI_PUNCT[c] ?? UNI_MATRA[c] ?? UNI_SIGN[c] ?? c;
+    i += 1;
   }
   return out;
 }
@@ -57,7 +239,16 @@ export function CafeBusinessWorkspace({
 
   // Hindi Converter state
   const [unicodeText, setUnicodeText] = useState("नमस्ते साइबर कैफे");
-  const [krutiText, setKrutiText] = useState("ueLrs lkbZcj dSQs");
+  const [krutiText, setKrutiText] = useState("ueLrs lkbcj dSQs");
+  const [copyMsg, setCopyMsg] = useState("");
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyMsg(`${label} copied.`);
+    } catch {
+      setCopyMsg(`Copy failed — select the ${label} text and press Ctrl+C.`);
+    }
+  };
 
   // Rate Card state
   const [rates, setRates] = useState([
@@ -70,20 +261,34 @@ export function CafeBusinessWorkspace({
   ]);
 
   if (mode === "age-calculator") {
-    const d1 = new Date(dob);
-    const d2 = new Date(cutoff);
-    let years = d2.getFullYear() - d1.getFullYear();
-    let months = d2.getMonth() - d1.getMonth();
-    let days = d2.getDate() - d1.getDate();
-    if (days < 0) {
-      months -= 1;
-      days += new Date(d2.getFullYear(), d2.getMonth(), 0).getDate();
+    const d1 = new Date(dob + "T00:00:00");
+    const d2 = new Date(cutoff + "T00:00:00");
+    const valid =
+      !!dob && !!cutoff && !Number.isNaN(d1.getTime()) && !Number.isNaN(d2.getTime()) && d2 >= d1;
+    // Calendar age via anniversary arithmetic (borrowing days from the previous
+    // month gives negative days for e.g. DOB 31 Jan, cutoff 1 Mar).
+    let years = 0;
+    let months = 0;
+    let days = 0;
+    if (valid) {
+      // Add months with the day clamped to the target month (31 Jan + 1 month
+      // = 28 Feb, not 3 Mar as raw Date arithmetic would overflow to).
+      const addMonths = (base: Date, n: number) => {
+        const target = new Date(base.getFullYear(), base.getMonth() + n, 1);
+        const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+        return new Date(target.getFullYear(), target.getMonth(), Math.min(base.getDate(), lastDay));
+      };
+      years = d2.getFullYear() - d1.getFullYear();
+      if (addMonths(d1, years * 12) > d2) years -= 1;
+      const yearMark = addMonths(d1, years * 12);
+      months = (d2.getFullYear() - yearMark.getFullYear()) * 12 + (d2.getMonth() - yearMark.getMonth());
+      let monthMark = addMonths(yearMark, months);
+      if (monthMark > d2) {
+        months -= 1;
+        monthMark = addMonths(yearMark, months);
+      }
+      days = Math.round((d2.getTime() - monthMark.getTime()) / 86400000);
     }
-    if (months < 0) {
-      years -= 1;
-      months += 12;
-    }
-    const valid = !Number.isNaN(d1.getTime()) && !Number.isNaN(d2.getTime()) && d2 >= d1;
     const totalDays = valid ? Math.floor((d2.getTime() - d1.getTime()) / 86400000) : 0;
 
     return (
@@ -122,7 +327,7 @@ export function CafeBusinessWorkspace({
                 {years} Years, {months} Months, {days} Days
               </div>
               <div className="text-xs text-[#475569] mt-1">
-                Total: {totalDays.toLocaleString()} days
+                Total: {totalDays.toLocaleString("en-IN")} days
               </div>
             </>
           ) : (
@@ -137,13 +342,21 @@ export function CafeBusinessWorkspace({
 
   if (mode === "hindi-converter") {
     return (
+      <div className="space-y-3">
+      <p className="text-xs text-[#475569]">
+        Converts KrutiDev 010 ↔ Unicode (Mangal), including ि-matra and reph reordering and common
+        conjuncts (क्ष, त्र, ज्ञ, श्र). Rare conjuncts and non-standard KrutiDev variants may differ —
+        proofread names and official text once. KrutiDev output only displays as Hindi where the
+        KrutiDev 010 font is installed; Devanagari digits become 0–9.
+      </p>
+      {copyMsg && <p role="status" className="text-xs font-semibold text-[#047857]">{copyMsg}</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#0F172A]">Unicode (Mangal)</h2>
             <button
               type="button"
-              onClick={() => navigator.clipboard?.writeText(unicodeText)}
+              onClick={() => copyText(unicodeText, "Unicode")}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#059669]"
             >
               <Copy className="w-3.5 h-3.5" /> Copy
@@ -169,7 +382,7 @@ export function CafeBusinessWorkspace({
             <h2 className="text-sm font-bold text-[#0F172A]">KrutiDev 010</h2>
             <button
               type="button"
-              onClick={() => navigator.clipboard?.writeText(krutiText)}
+              onClick={() => copyText(krutiText, "KrutiDev")}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#059669]"
             >
               <Copy className="w-3.5 h-3.5" /> Copy
@@ -189,6 +402,7 @@ export function CafeBusinessWorkspace({
             Convert KrutiDev → Unicode ↑
           </button>
         </div>
+      </div>
       </div>
     );
   }
@@ -210,23 +424,27 @@ export function CafeBusinessWorkspace({
                 <input
                   type="text"
                   value={r.service}
-                  onChange={(e) => {
-                    const next = [...rates];
-                    next[i].service = e.target.value;
-                    setRates(next);
-                  }}
+                  onChange={(e) =>
+                    setRates(rates.map((x, idx) => (idx === i ? { ...x, service: e.target.value } : x)))
+                  }
                   className="flex-1 px-3 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs"
                 />
                 <input
                   type="text"
                   value={r.price}
-                  onChange={(e) => {
-                    const next = [...rates];
-                    next[i].price = e.target.value;
-                    setRates(next);
-                  }}
+                  onChange={(e) =>
+                    setRates(rates.map((x, idx) => (idx === i ? { ...x, price: e.target.value } : x)))
+                  }
                   className="w-20 px-3 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs font-bold"
                 />
+                <button
+                  type="button"
+                  aria-label="Remove service"
+                  onClick={() => setRates(rates.filter((_, idx) => idx !== i))}
+                  className="text-[#C62F2F] p-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
           </div>
@@ -264,8 +482,15 @@ export function CafeBusinessWorkspace({
     );
   }
 
-  // Cash Receipt Generator
-  const total = items.reduce((s, it) => s + it.qty * it.rate, 0);
+  // Cash Receipt Generator (negative / NaN qty or rate count as 0, never a negative bill)
+  const safeItems = items.map((it) => ({
+    ...it,
+    qty: Number.isFinite(it.qty) && it.qty > 0 ? it.qty : 0,
+    rate: Number.isFinite(it.rate) && it.rate > 0 ? it.rate : 0,
+  }));
+  const total = safeItems.reduce((s, it) => s + it.qty * it.rate, 0);
+  const inr = (n: number) =>
+    "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-5 space-y-4 no-print">
@@ -292,31 +517,27 @@ export function CafeBusinessWorkspace({
               <input
                 type="text"
                 value={it.name}
-                onChange={(e) => {
-                  const next = [...items];
-                  next[i].name = e.target.value;
-                  setItems(next);
-                }}
+                onChange={(e) =>
+                  setItems(items.map((x, idx) => (idx === i ? { ...x, name: e.target.value } : x)))
+                }
                 className="flex-1 px-2.5 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs"
               />
               <input
                 type="number"
                 value={it.qty}
-                onChange={(e) => {
-                  const next = [...items];
-                  next[i].qty = Number(e.target.value);
-                  setItems(next);
-                }}
+                min={0}
+                onChange={(e) =>
+                  setItems(items.map((x, idx) => (idx === i ? { ...x, qty: Number(e.target.value) } : x)))
+                }
                 className="w-14 px-2 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs"
               />
               <input
                 type="number"
                 value={it.rate}
-                onChange={(e) => {
-                  const next = [...items];
-                  next[i].rate = Number(e.target.value);
-                  setItems(next);
-                }}
+                min={0}
+                onChange={(e) =>
+                  setItems(items.map((x, idx) => (idx === i ? { ...x, rate: Number(e.target.value) } : x)))
+                }
                 className="w-16 px-2 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs"
               />
               <button
@@ -342,7 +563,7 @@ export function CafeBusinessWorkspace({
           onClick={() => window.print()}
           className="w-full py-2.5 rounded-[10px] bg-gradient-to-br from-[#10B981] to-[#059669] text-white text-xs font-bold flex items-center justify-center gap-2"
         >
-          <Printer className="w-4 h-4" /> Print Receipt (₹{total})
+          <Printer className="w-4 h-4" /> Print Receipt ({inr(total)})
         </button>
       </div>
 
@@ -352,7 +573,7 @@ export function CafeBusinessWorkspace({
             <h3 className="text-base font-extrabold text-[#0F172A]">{shopName}</h3>
             <p className="text-xs text-[#64748B]">Customer: {customerName}</p>
           </div>
-          <span className="text-xs font-bold text-[#059669]">CASH RECEIPT</span>
+          <span className="text-xs font-bold text-[#059669] text-right">CASH RECEIPT<br /><span className="font-semibold text-[#64748B]">{new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span></span>
         </div>
         <table className="w-full text-xs">
           <thead>
@@ -364,19 +585,19 @@ export function CafeBusinessWorkspace({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F1F5F9]">
-            {items.map((it, i) => (
+            {safeItems.map((it, i) => (
               <tr key={i}>
                 <td className="py-2 font-medium text-[#0F172A]">{it.name}</td>
                 <td className="py-2 text-right">{it.qty}</td>
-                <td className="py-2 text-right">₹{it.rate}</td>
-                <td className="py-2 text-right font-bold">₹{it.qty * it.rate}</td>
+                <td className="py-2 text-right">{inr(it.rate)}</td>
+                <td className="py-2 text-right font-bold">{inr(it.qty * it.rate)}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <div className="border-t-2 border-[#059669] pt-3 flex justify-between text-sm font-extrabold text-[#0F172A]">
           <span>Total Paid</span>
-          <span className="text-[#059669]">₹{total}</span>
+          <span className="text-[#059669]">{inr(total)}</span>
         </div>
       </div>
     </div>

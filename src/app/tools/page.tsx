@@ -14,15 +14,15 @@ export default function AllToolsPage() {
   const [activeCat, setActiveCat] = useState<string>("all");
 
   const filteredTools = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const categoryTitle = new Map(TOOL_CATEGORIES.map((c) => [c.id, c.title]));
     return ALL_TOOLS.filter((t) => {
       const catMatch = activeCat === "all" || t.categoryId === activeCat;
-      const queryMatch =
-        !q ||
-        t.title.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q) ||
-        t.slug.toLowerCase().includes(q);
-      return catMatch && queryMatch;
+      if (!catMatch) return false;
+      if (tokens.length === 0) return true;
+      const haystack =
+        `${t.title} ${t.description} ${t.slug} ${categoryTitle.get(t.categoryId) ?? ""}`.toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
     });
   }, [query, activeCat]);
 
@@ -50,7 +50,7 @@ export default function AllToolsPage() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${ALL_TOOLS.length}+ tools by name, category, or workflow keyword...`}
+              placeholder={`Search ${ALL_TOOLS.length} tools by name, category, or workflow keyword...`}
               aria-label="Search tools catalog"
               className="flex-1 min-w-0 text-xs sm:text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] outline-none py-1.5"
             />
@@ -73,6 +73,7 @@ export default function AllToolsPage() {
             <button
               type="button"
               onClick={() => setActiveCat("all")}
+              aria-pressed={activeCat === "all"}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                 activeCat === "all"
                   ? "bg-[var(--color-accent)] text-[var(--color-on-accent)] border-[var(--color-accent)]"
@@ -86,6 +87,7 @@ export default function AllToolsPage() {
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCat(cat.id)}
+                aria-pressed={activeCat === cat.id}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                   activeCat === cat.id
                     ? "bg-[var(--color-accent)] text-[var(--color-on-accent)] border-[var(--color-accent)]"

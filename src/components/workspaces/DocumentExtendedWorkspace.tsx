@@ -32,31 +32,71 @@ export type DocumentExtendedMode =
   | "a4-page-setup-formatter"
   | "word-character-counter";
 
-async function textLinesToPdfBlob(lines: string[], title = "Document"): Promise<Blob> {
+const decodeXmlEntities = (t: string) =>
+  t
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_m, d) => String.fromCodePoint(Number(d)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+
+const escapeHtml = (t: string) =>
+  t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const safeFileBase = (t: string, fallback: string) =>
+  t.trim().replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || fallback;
+
+// The built-in Helvetica font only covers Latin text: Devanagari / ₹ etc. cannot
+// be drawn and are replaced with spaces. Callers must disclose `dropped`.
+async function textLinesToPdfBlob(
+  lines: string[],
+  title = "Document",
+  opts: { fontSize?: number; lineHeight?: number } = {}
+): Promise<{ blob: Blob; dropped: number }> {
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const pageW = 595.28;
   const pageH = 841.89;
   const margin = 45;
-  const lineH = 16;
+  const size = Math.min(24, Math.max(9, opts.fontSize ?? 11));
+  const lineH = size * Math.min(2.5, Math.max(1, opts.lineHeight ?? 1.45));
   const maxWidth = pageW - margin * 2;
+  let dropped = 0;
+  const clean = (text: string) =>
+    text.replace(/[^\x20-\x7E -ÿ]/g, () => {
+      dropped += 1;
+      return " ";
+    });
 
   let page = pdfDoc.addPage([pageW, pageH]);
   let y = pageH - margin;
-  page.drawText(title, { x: margin, y, size: 15, font: bold, color: rgb(0.06, 0.09, 0.16) });
+  const cleanTitle = clean(title).trim() || "Document";
+  page.drawText(cleanTitle.slice(0, 90), { x: margin, y, size: 15, font: bold, color: rgb(0.06, 0.09, 0.16) });
   y -= 26;
 
   const wrapLine = (text: string): string[] => {
-    const clean = text.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, " ");
-    const words = clean.split(" ");
+    const words = clean(text).split(" ");
     const out: string[] = [];
     let cur = "";
+    const pushWord = (w: string) => {
+      // Break a single word longer than the page instead of overflowing.
+      while (font.widthOfTextAtSize(w, size) > maxWidth && w.length > 1) {
+        let cut = w.length - 1;
+        while (cut > 1 && font.widthOfTextAtSize(w.slice(0, cut), size) > maxWidth) cut -= 1;
+        out.push(w.slice(0, cut));
+        w = w.slice(cut);
+      }
+      cur = w;
+    };
     for (const w of words) {
       const test = cur ? `${cur} ${w}` : w;
-      if (font.widthOfTextAtSize(test, 11) > maxWidth) {
+      if (font.widthOfTextAtSize(test, size) > maxWidth) {
         if (cur) out.push(cur);
-        cur = w;
+        cur = "";
+        pushWord(w);
       } else {
         cur = test;
       }
@@ -71,13 +111,44 @@ async function textLinesToPdfBlob(lines: string[], title = "Document"): Promise<
         page = pdfDoc.addPage([pageW, pageH]);
         y = pageH - margin;
       }
-      page.drawText(wrapped, { x: margin, y, size: 11, font, color: rgb(0.15, 0.2, 0.28) });
+      if (wrapped) page.drawText(wrapped, { x: margin, y, size, font, color: rgb(0.15, 0.2, 0.28) });
       y -= lineH;
     }
   }
   const bytes = await pdfDoc.save();
-  return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
+  return { blob: new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), dropped };
 }
+
+const MODE_LIMITS: Partial<Record<DocumentExtendedMode, string>> = {
+  "word-to-pdf":
+    "Plain-text extraction: only the words are taken from the .docx — formatting, tables layout, images, headers/footers and Hindi (Devanagari) text are lost in the PDF. Old .doc files are not supported; save as .docx first.",
+  "excel-to-pdf":
+    "Plain-text extraction from the first sheet only: cell values are listed as text lines — formulas show their last saved result, dates may appear as numbers, and formatting/charts/images are lost. Hindi text is dropped in the PDF.",
+  "pdf-to-word":
+    "Text-only conversion: extracted text is saved as a Word-compatible .doc (HTML-based). Layout, columns, tables and images are not preserved, and scanned/image PDFs have no text to extract (no OCR).",
+  "pdf-to-excel":
+    "Text-only conversion: extracted text lines are saved as a .csv (opens in Excel), one text line per row. It does not rebuild the original table columns, and scanned/image PDFs have no text to extract (no OCR).",
+  "html-to-pdf":
+    "Markup is stripped: only the visible text is kept (styles, layout, links and images are lost), and Hindi text is dropped in the PDF.",
+  "rtf-to-pdf":
+    "Formatting codes are stripped: only plain text is kept, and Hindi text is dropped in the PDF.",
+  "csv-to-pdf":
+    "Each CSV row is printed as a text line (commas kept); it is not typeset as a table. Hindi text is dropped in the PDF.",
+  "txt-to-pdf": "Plain text is typeset as-is. Hindi (Devanagari) and ₹ symbols cannot be drawn by the PDF font and are dropped.",
+  "online-text-editor": "Plain-text editor (no bold/colour formatting). PDF export drops Hindi (Devanagari) text.",
+  "a4-page-setup-formatter": "Font size and line spacing apply to the preview and the exported PDF. Hindi (Devanagari) text is dropped in the PDF.",
+};
+
+const MODE_ACCEPT: Partial<Record<DocumentExtendedMode, string>> = {
+  "txt-to-pdf": ".txt",
+  "html-to-pdf": ".html,.htm",
+  "csv-to-pdf": ".csv",
+  "rtf-to-pdf": ".rtf",
+  "word-to-pdf": ".docx",
+  "excel-to-pdf": ".xlsx",
+  "pdf-to-word": ".pdf",
+  "pdf-to-excel": ".pdf",
+};
 
 export function DocumentExtendedWorkspace({
   mode,
@@ -111,6 +182,9 @@ export function DocumentExtendedWorkspace({
   const [invShop, setInvShop] = useState("Smart Cyber Cafe & Print Hub");
   const [invCustomer, setInvCustomer] = useState("Customer Name");
   const [gstRate, setGstRate] = useState(18);
+  const [invNo, setInvNo] = useState("");
+  const [invDate, setInvDate] = useState(new Date().toISOString().slice(0, 10));
+  const [invGstin, setInvGstin] = useState("");
   const [invItems, setInvItems] = useState([
     { desc: "Color Laser Printout (A4)", qty: 10, price: 10 },
     { desc: "Online Form Submission & Scanning", qty: 1, price: 100 },
@@ -142,87 +216,189 @@ export function DocumentExtendedWorkspace({
     setStatus("");
     try {
       const name = file.name.toLowerCase();
-      if (mode === "word-to-pdf" && name.endsWith(".docx")) {
+      const accept = MODE_ACCEPT[mode];
+      if (accept && !accept.split(",").some((ext) => name.endsWith(ext))) {
+        throw new Error(
+          `This tool needs a ${accept} file — “${file.name}” does not match. ` +
+            (name.endsWith(".doc") ? "Old .doc files are not supported; open it in Word and Save As .docx." : "")
+        );
+      }
+      if (mode === "word-to-pdf") {
         const zip = await JSZip.loadAsync(await file.arrayBuffer());
         const xml = await zip.file("word/document.xml")?.async("string");
-        if (!xml) throw new Error("Invalid DOCX file.");
+        if (!xml) throw new Error("Invalid DOCX file (word/document.xml not found).");
         const paragraphs = xml
           .split(/<\/w:p>/)
-          .map((p) => p.replace(/<[^>]+>/g, "").trim())
+          .map((para) =>
+            decodeXmlEntities(
+              para
+                .replace(/<w:tab[^>]*\/>/g, "\t")
+                .replace(/<w:br[^>]*\/>/g, "\n")
+                .replace(/<[^>]+>/g, "")
+            ).trim()
+          )
           .filter(Boolean);
+        if (!paragraphs.length) throw new Error("No text found in this DOCX (it may contain only images).");
         setTextInput(paragraphs.join("\n"));
         setDocTitle(file.name.replace(/\.docx$/i, ""));
-        setStatus(`Extracted ${paragraphs.length} paragraphs from ${file.name}.`);
+        setStatus(`Extracted ${paragraphs.length} paragraph(s) of plain text from ${file.name}. Formatting/tables/images are not carried into the PDF — review the text below, then export.`);
         return;
       }
-      if (mode === "excel-to-pdf" && name.endsWith(".xlsx")) {
+      if (mode === "excel-to-pdf") {
         const zip = await JSZip.loadAsync(await file.arrayBuffer());
         const sharedXml = (await zip.file("xl/sharedStrings.xml")?.async("string")) || "";
-        const shared = Array.from(sharedXml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((m) => m[1]);
-        const sheetXml = (await zip.file("xl/worksheets/sheet1.xml")?.async("string")) || "";
+        // One shared string = one <si>, which may hold several <t> runs.
+        const shared = Array.from(sharedXml.matchAll(/<si>([\s\S]*?)<\/si>/g)).map((si) =>
+          decodeXmlEntities(Array.from(si[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((t) => t[1]).join(""))
+        );
+        const sheetPath =
+          Object.keys(zip.files).find((f) => /^xl\/worksheets\/sheet\d+\.xml$/.test(f)) || "xl/worksheets/sheet1.xml";
+        const sheetXml = (await zip.file(sheetPath)?.async("string")) || "";
+        if (!sheetXml) throw new Error("Invalid XLSX file (no worksheet found).");
+        const colIndex = (ref: string) => {
+          const letters = ref.replace(/[^A-Z]/g, "");
+          let n = 0;
+          for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+          return n - 1;
+        };
         const rows = Array.from(sheetXml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)).map((r) => {
-          const cells = Array.from(r[1].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)).map((c) => {
-            const isShared = c[1].includes('t="s"');
-            const vMatch = c[2].match(/<v>([^<]*)<\/v>/);
-            const val = vMatch ? vMatch[1] : "";
-            return isShared ? shared[Number(val)] ?? val : val;
-          });
+          const cells: string[] = [];
+          for (const c of r[1].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+            const ref = /r="([A-Z]+\d+)"/.exec(c[1])?.[1] || "";
+            const idx = ref ? colIndex(ref) : cells.length;
+            const inline = /<is>([\s\S]*?)<\/is>/.exec(c[2]);
+            const vMatch = /<v>([^<]*)<\/v>/.exec(c[2]);
+            let val = "";
+            if (inline) {
+              val = decodeXmlEntities(Array.from(inline[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((t) => t[1]).join(""));
+            } else if (vMatch) {
+              val = c[1].includes('t="s"')
+                ? shared[Number(vMatch[1])] ?? ""
+                : c[1].includes('t="b"')
+                ? vMatch[1] === "1" ? "TRUE" : "FALSE"
+                : decodeXmlEntities(vMatch[1]);
+            }
+            while (cells.length < idx) cells.push("");
+            cells[idx] = val;
+          }
           return cells.join(" | ");
-        });
+        }).filter((row) => row.replace(/[| ]/g, ""));
+        if (!rows.length) throw new Error("No cell values found in the first sheet of this XLSX.");
         setTextInput(rows.join("\n"));
         setDocTitle(file.name.replace(/\.xlsx$/i, ""));
-        setStatus(`Loaded ${rows.length} rows from ${file.name}.`);
+        setStatus(`Loaded ${rows.length} row(s) from the first sheet of ${file.name} as plain text. Formatting/charts are not carried into the PDF — review below, then export.`);
         return;
       }
-      if ((mode === "pdf-to-word" || mode === "pdf-to-excel") && name.endsWith(".pdf")) {
+      if (mode === "pdf-to-word" || mode === "pdf-to-excel") {
         const pdfjs = await getPdfJs();
         const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-        let out = "";
+        const pageTexts: string[] = [];
         for (let i = 1; i <= doc.numPages; i++) {
           const page = await doc.getPage(i);
           const content = await page.getTextContent();
-          const line = content.items.map((it: any) => ("str" in it ? it.str : "")).join(mode === "pdf-to-excel" ? "," : " ");
-          out += line + "\n";
+          // Group text fragments into lines by their y position.
+          const lines = new Map<number, Array<{ x: number; str: string }>>();
+          for (const it of content.items as any[]) {
+            if (!("str" in it) || !it.str) continue;
+            const y = Math.round(it.transform[5]);
+            const key = [...lines.keys()].find((k) => Math.abs(k - y) <= 2) ?? y;
+            if (!lines.has(key)) lines.set(key, []);
+            lines.get(key)!.push({ x: it.transform[4], str: it.str });
+          }
+          const sorted = [...lines.entries()]
+            .sort((a, b) => b[0] - a[0])
+            .map(([, frags]) => frags.sort((a, b) => a.x - b.x).map((f) => f.str).join(" ").replace(/\s+/g, " ").trim())
+            .filter(Boolean);
+          pageTexts.push(sorted.join("\n"));
         }
-        setTextInput(out.trim());
+        const out = pageTexts.join("\n").trim();
+        if (!out) {
+          throw new Error("No extractable text in this PDF — it is likely a scanned/image PDF, and this tool does not do OCR.");
+        }
+        setTextInput(
+          mode === "pdf-to-excel"
+            ? out.split("\n").map((line) => `"${line.replace(/"/g, '""')}"`).join("\n")
+            : out
+        );
         setDocTitle(file.name.replace(/\.pdf$/i, ""));
-        setStatus(`Extracted ${doc.numPages} page(s) from ${file.name}.`);
+        setStatus(
+          mode === "pdf-to-excel"
+            ? `Extracted text lines from ${doc.numPages} page(s). Download saves a .csv (one text line per row, original table columns are not rebuilt).`
+            : `Extracted text from ${doc.numPages} page(s). Download saves a text-based .doc (layout/tables/images are not preserved).`
+        );
         return;
       }
       const raw = await file.text();
-      const cleaned =
-        mode === "rtf-to-pdf"
-          ? raw.replace(/\{\\[^{}]*\}|\\[a-z]+\d*\s?|[{}]/gi, "").trim()
-          : mode === "html-to-pdf"
-          ? raw.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
-          : raw;
+      let cleaned = raw;
+      if (mode === "rtf-to-pdf") {
+        cleaned = raw
+          .replace(/\{\\fonttbl[\s\S]*?\}\}/g, "")
+          .replace(/\{\\colortbl[^}]*\}/g, "")
+          .replace(/\{\\\*[^}]*\}/g, "")
+          .replace(/\\par[d]?\b/g, "\n")
+          .replace(/\\line\b/g, "\n")
+          .replace(/\\tab\b/g, "\t")
+          .replace(/\\'([0-9a-fA-F]{2})/g, (_m, h) => String.fromCharCode(parseInt(h, 16)))
+          .replace(/\\u(-?\d+)\??/g, (_m, n) => String.fromCodePoint(Number(n) < 0 ? Number(n) + 65536 : Number(n)))
+          .replace(/\\[a-zA-Z]+-?\d*\s?/g, "")
+          .replace(/[{}]/g, "")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+      } else if (mode === "html-to-pdf") {
+        const parsed = new DOMParser().parseFromString(raw, "text/html");
+        parsed.querySelectorAll("script,style,noscript").forEach((el) => el.remove());
+        parsed.querySelectorAll("br").forEach((el) => el.replaceWith("\n"));
+        parsed.querySelectorAll("p,div,li,tr,h1,h2,h3,h4,h5,h6").forEach((el) => el.append("\n"));
+        cleaned = (parsed.body?.textContent || "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+      }
+      if (!cleaned.trim()) throw new Error(`No readable text found in ${file.name}.`);
       setTextInput(cleaned);
       setDocTitle(file.name.replace(/\.[^.]+$/, ""));
-      setStatus(`Loaded ${file.name} successfully.`);
+      setStatus(`Loaded ${file.name} as plain text — review below, then export.`);
     } catch (e: any) {
       setError(e?.message || "Failed to read file.");
     }
   };
 
   const handleExportPdf = async () => {
+    if (!textInput.trim()) {
+      setError("Nothing to export — type or upload some text first.");
+      return;
+    }
     try {
-      const blob = await textLinesToPdfBlob(textInput.split("\n"), docTitle);
-      downloadBlob(blob, `${docTitle.toLowerCase().replace(/\s+/g, "-") || "document"}.pdf`);
-      setStatus("PDF exported and downloaded!");
+      setError("");
+      const { blob, dropped } = await textLinesToPdfBlob(textInput.split("\n"), docTitle, {
+        fontSize: mode === "a4-page-setup-formatter" ? fontSize : undefined,
+        lineHeight: mode === "a4-page-setup-formatter" ? lineHeight : undefined,
+      });
+      downloadBlob(blob, `${safeFileBase(docTitle, "document")}.pdf`);
+      setStatus(
+        dropped > 0
+          ? `PDF downloaded, but ${dropped} non-Latin character(s) (e.g. Hindi/₹) could not be drawn by the PDF font and were dropped.`
+          : "PDF exported and downloaded!"
+      );
     } catch {
       setError("Failed to generate PDF.");
     }
   };
 
   const handleExportWord = () => {
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${docTitle}</title></head><body><h1>${docTitle}</h1><pre style="font-family:Calibri,sans-serif;white-space:pre-wrap;">${textInput}</pre></body></html>`;
-    downloadBlob(new Blob([html], { type: "application/msword" }), `${docTitle || "document"}.doc`);
-    setStatus("Downloaded Word (.doc) file!");
+    if (!textInput.trim()) {
+      setError("Nothing to export — upload a PDF or type some text first.");
+      return;
+    }
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(docTitle)}</title></head><body><h1>${escapeHtml(docTitle)}</h1><pre style="font-family:Calibri,sans-serif;white-space:pre-wrap;">${escapeHtml(textInput)}</pre></body></html>`;
+    downloadBlob(new Blob([html], { type: "application/msword" }), `${safeFileBase(docTitle, "document")}.doc`);
+    setStatus("Downloaded text-based Word (.doc) file — layout, tables and images from the PDF are not preserved.");
   };
 
   const handleExportExcelCsv = () => {
-    downloadBlob(new Blob([textInput], { type: "text/csv;charset=utf-8" }), `${docTitle || "spreadsheet"}.csv`);
-    setStatus("Downloaded Excel-compatible (.csv) file!");
+    if (!textInput.trim()) {
+      setError("Nothing to export — upload a PDF or type some text first.");
+      return;
+    }
+    downloadBlob(new Blob(["\ufeff" + textInput], { type: "text/csv;charset=utf-8" }), `${safeFileBase(docTitle, "spreadsheet")}.csv`);
+    setStatus("Downloaded .csv file (opens in Excel) — one extracted text line per row; original table columns are not rebuilt.");
   };
 
   const getLetterBody = () => {
@@ -271,6 +447,12 @@ export function DocumentExtendedWorkspace({
         </div>
       )}
 
+      {MODE_LIMITS[mode] && (
+        <p className="p-3 rounded-[10px] bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] no-print">
+          <strong>Please note:</strong> {MODE_LIMITS[mode]}
+        </p>
+      )}
+
       {/* CONVERTERS, EDITORS, COUNTER & FORMATTER */}
       {(mode === "txt-to-pdf" ||
         mode === "html-to-pdf" ||
@@ -289,9 +471,9 @@ export function DocumentExtendedWorkspace({
               <Upload className="w-4 h-4 text-[#059669]" /> Upload File
               <input
                 type="file"
-                accept=".txt,.html,.htm,.csv,.rtf,.docx,.xlsx,.pdf"
+                accept={MODE_ACCEPT[mode] || ".txt,.html,.htm,.csv,.rtf,.docx,.xlsx,.pdf"}
                 className="hidden"
-                onChange={(e) => e.target.files?.[0] && handleFileImport(e.target.files[0])}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) handleFileImport(f); }}
               />
             </label>
             <input
@@ -310,7 +492,7 @@ export function DocumentExtendedWorkspace({
                     min={10}
                     max={24}
                     value={fontSize}
-                    onChange={(e) => setFontSize(Number(e.target.value))}
+                    onChange={(e) => setFontSize(Math.min(24, Math.max(10, Number(e.target.value) || 14)))}
                     className="w-16 px-2 py-1.5 rounded border border-[#CBD5E1] text-xs"
                   />
                 </label>
@@ -322,7 +504,7 @@ export function DocumentExtendedWorkspace({
                     min={1}
                     max={2.5}
                     value={lineHeight}
-                    onChange={(e) => setLineHeight(Number(e.target.value))}
+                    onChange={(e) => setLineHeight(Math.min(2.5, Math.max(1, Number(e.target.value) || 1.6)))}
                     className="w-16 px-2 py-1.5 rounded border border-[#CBD5E1] text-xs"
                   />
                 </label>
@@ -383,9 +565,13 @@ export function DocumentExtendedWorkspace({
             )}
             <button
               type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(textInput);
-                setStatus("Copied text to clipboard!");
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(textInput);
+                  setStatus("Copied text to clipboard!");
+                } catch {
+                  setError("Copy failed — select the text and press Ctrl+C.");
+                }
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-[#0F172A] text-white text-xs font-bold"
             >
@@ -455,12 +641,25 @@ export function DocumentExtendedWorkspace({
             />
             <input
               type="number"
+              min={0}
+              max={100}
               value={gstRate}
-              onChange={(e) => setGstRate(Number(e.target.value))}
+              onChange={(e) => setGstRate(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
               placeholder="GST %"
+              aria-label="GST percent"
               className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs"
             />
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 no-print">
+            <input type="text" value={invNo} onChange={(e) => setInvNo(e.target.value)} placeholder="Invoice No. (optional)" className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
+            <input type="date" value={invDate} onChange={(e) => setInvDate(e.target.value)} aria-label="Invoice date" className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
+            <input type="text" value={invGstin} onChange={(e) => setInvGstin(e.target.value.toUpperCase())} placeholder="GSTIN (optional)" className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
+          </div>
+          <p className="text-xs text-[#64748B] no-print">
+            GST is added on top of the subtotal (enter prices excluding GST). For a valid tax invoice,
+            fill the invoice number, date and GSTIN, and check the GST rate/split (CGST+SGST vs IGST)
+            for your place of supply.
+          </p>
           <div className="space-y-2 no-print">
             {invItems.map((it, idx) => (
               <div key={idx} className="flex flex-wrap gap-2 items-center">
@@ -474,6 +673,7 @@ export function DocumentExtendedWorkspace({
                 />
                 <input
                   type="number"
+                  min={0}
                   value={it.qty}
                   onChange={(e) =>
                     setInvItems((p) => p.map((x, i) => (i === idx ? { ...x, qty: Number(e.target.value) } : x)))
@@ -482,6 +682,7 @@ export function DocumentExtendedWorkspace({
                 />
                 <input
                   type="number"
+                  min={0}
                   value={it.price}
                   onChange={(e) =>
                     setInvItems((p) => p.map((x, i) => (i === idx ? { ...x, price: Number(e.target.value) } : x)))
@@ -509,7 +710,11 @@ export function DocumentExtendedWorkspace({
             <div className="flex justify-between items-start border-b pb-3">
               <div>
                 <h3 className="text-lg font-extrabold text-[#0F172A]">{invShop}</h3>
+                {invGstin.trim() && <p className="text-xs text-[#64748B]">GSTIN: {invGstin.trim()}</p>}
                 <p className="text-xs text-[#64748B]">Bill To: {invCustomer}</p>
+                <p className="text-xs text-[#64748B]">
+                  {invNo.trim() ? `Invoice No: ${invNo.trim()} • ` : ""}Date: {invDate}
+                </p>
               </div>
               <span className="px-3 py-1 rounded bg-[#ECFDF5] text-[#047857] text-xs font-extrabold">{invType}</span>
             </div>
@@ -523,18 +728,22 @@ export function DocumentExtendedWorkspace({
                 </tr>
               </thead>
               <tbody>
-                {invItems.map((it, i) => (
-                  <tr key={i} className="border-b border-[#F1F5F9]">
-                    <td className="py-2 font-medium">{it.desc}</td>
-                    <td className="py-2 text-right">{it.qty}</td>
-                    <td className="py-2 text-right">₹{it.price}</td>
-                    <td className="py-2 text-right font-bold">₹{(it.qty * it.price).toFixed(2)}</td>
-                  </tr>
-                ))}
+                {invItems.map((it, i) => {
+                  const qty = Number.isFinite(it.qty) && it.qty > 0 ? it.qty : 0;
+                  const price = Number.isFinite(it.price) && it.price > 0 ? it.price : 0;
+                  return (
+                    <tr key={i} className="border-b border-[#F1F5F9]">
+                      <td className="py-2 font-medium">{it.desc}</td>
+                      <td className="py-2 text-right">{qty}</td>
+                      <td className="py-2 text-right">₹{price.toFixed(2)}</td>
+                      <td className="py-2 text-right font-bold">₹{(qty * price).toFixed(2)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {(() => {
-              const sub = invItems.reduce((s, x) => s + x.qty * x.price, 0);
+              const sub = invItems.reduce((s, x) => s + (x.qty > 0 ? x.qty : 0) * (x.price > 0 ? x.price : 0), 0);
               const tax = (sub * gstRate) / 100;
               return (
                 <div className="text-right text-xs space-y-1">
@@ -611,6 +820,13 @@ export function DocumentExtendedWorkspace({
               className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs"
             />
             <input
+              type="date"
+              value={letterDate}
+              onChange={(e) => setLetterDate(e.target.value)}
+              aria-label="Letter date"
+              className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs"
+            />
+            <input
               type="text"
               value={letterRole}
               onChange={(e) => setLetterRole(e.target.value)}
@@ -624,8 +840,13 @@ export function DocumentExtendedWorkspace({
           <button
             type="button"
             onClick={async () => {
-              const blob = await textLinesToPdfBlob(getLetterBody().split("\n"), `${letterType.toUpperCase()} LETTER`);
-              downloadBlob(blob, `${letterType}-letter.pdf`);
+              try {
+                const { blob, dropped } = await textLinesToPdfBlob(getLetterBody().split("\n"), `${letterType.toUpperCase()} LETTER`);
+                downloadBlob(blob, `${letterType}-letter.pdf`);
+                setStatus(dropped > 0 ? `Letter PDF downloaded, but ${dropped} non-Latin character(s) (e.g. Hindi) were dropped by the PDF font.` : "Letter PDF downloaded.");
+              } catch {
+                setError("Failed to generate the letter PDF.");
+              }
             }}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-[#059669] text-white text-xs font-bold no-print"
           >

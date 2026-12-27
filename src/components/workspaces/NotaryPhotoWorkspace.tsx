@@ -15,8 +15,11 @@ import { jsPDF } from "jspdf";
 export function NotaryPhotoWorkspace() {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [headerText, setHeaderText] = useState("NOTARY ATTESTED / AFFIDAVIT");
-  const [applicantName, setApplicantName] = useState("Applicant Name");
-  const [dateStr, setDateStr] = useState(new Date().toISOString().slice(0, 10));
+  const [applicantName, setApplicantName] = useState("");
+  const [dateStr, setDateStr] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
   const [showSealGuide, setShowSealGuide] = useState(true);
   const [copies, setCopies] = useState<2 | 4 | 6>(4);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -26,13 +29,25 @@ export function NotaryPhotoWorkspace() {
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const loadPhoto = (file: File) => {
-    if (!file.type.startsWith("image/")) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStatusMsg("Unsupported file. Upload a JPG, PNG, or WEBP photo.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setStatusMsg("File exceeds 15 MB. Choose a smaller photo.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const image = new Image();
-      image.onload = () => setImg(image);
+      image.onload = () => {
+        setImg(image);
+        setStatusMsg("");
+      };
+      image.onerror = () => setStatusMsg("Could not read that image. Try another JPG or PNG.");
       image.src = reader.result as string;
     };
+    reader.onerror = () => setStatusMsg("Could not read that file.");
     reader.readAsDataURL(file);
   };
 
@@ -73,7 +88,7 @@ export function NotaryPhotoWorkspace() {
       // Photo Box with extra right margin for Notary Stamp
       const photoW = showSealGuide ? 460 : 540;
       const photoH = 540;
-      const photoX = x + 36;
+      const photoX = showSealGuide ? x + 36 : x + Math.round((cardW - photoW) / 2);
       const photoY = y + 98;
       ctx.save();
       ctx.beginPath();
@@ -108,7 +123,7 @@ export function NotaryPhotoWorkspace() {
       ctx.fillStyle = "rgb(15, 23, 42)";
       ctx.textAlign = "left";
       ctx.font = "bold 28px sans-serif";
-      ctx.fillText(applicantName, x + 36, y + 690, cardW - 72);
+      ctx.fillText(applicantName.trim() || "Name: ____________________", x + 36, y + 690, cardW - 72);
       ctx.fillStyle = "rgb(71, 85, 105)";
       ctx.font = "500 22px sans-serif";
       ctx.fillText(`Date: ${dateStr}   •   Deponent Sign: ______________`, x + 36, y + 738, cardW - 72);
@@ -125,15 +140,19 @@ export function NotaryPhotoWorkspace() {
 
   const exportPdf = (printNow: boolean) => {
     if (!canvasRef.current || !img) return;
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
-    if (printNow) {
-      pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
-      setStatusMsg("Opened A4 Notary sheet for printing.");
-    } else {
-      pdf.save("notary-photo-a4.pdf");
-      setStatusMsg("Downloaded A4 Notary PDF.");
+    try {
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+      if (printNow) {
+        pdf.autoPrint();
+        const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+        setStatusMsg(win ? "Opened A4 sheet for printing. Print at 100% scale." : "Print window was blocked. Allow pop-ups or download the PDF.");
+      } else {
+        pdf.save("notary-photo-a4.pdf");
+        setStatusMsg("Downloaded A4 PDF.");
+      }
+    } catch {
+      setStatusMsg("Could not create the PDF. Please try again.");
     }
   };
 
@@ -155,8 +174,8 @@ export function NotaryPhotoWorkspace() {
             Select Portrait for Legal & Notary Attestation
           </h3>
           <p className="mt-1.5 max-w-lg text-sm text-[var(--color-text-secondary)]">
-            Format court affidavit, deed, sale agreement, and self-attested photos with official
-            notary banners, signature lines, seal guides, and applicant details.
+            Lay out affidavit / deed photos with a header banner, signature line, seal
+            space, and applicant details for printing.
           </p>
           <button
             type="button"
@@ -169,12 +188,17 @@ export function NotaryPhotoWorkspace() {
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             className="sr-only"
-            onChange={(e) => e.target.files?.[0] && loadPhoto(e.target.files[0])}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) loadPhoto(f); }}
           />
+          {statusMsg && (
+            <p role="alert" className="mt-4 text-xs font-semibold text-[var(--color-error-text)]">
+              {statusMsg}
+            </p>
+          )}
           <p className="mt-5 text-xs text-[var(--color-text-muted)]">
-            ✦ Official Court Headers &nbsp;•&nbsp; ✦ Stamp Margin Guides &nbsp;•&nbsp; ✦ Top-Saving A4 Prints
+            Header and seal space are guides only — attestation is done by the notary.
           </p>
         </div>
       </div>
@@ -196,6 +220,21 @@ export function NotaryPhotoWorkspace() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => fileRef.current?.click()}
+            className="inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-1 text-xs"
+          >
+            <Upload className="h-3.5 w-3.5" /> Change Photo
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            aria-label="Change candidate photo"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) loadPhoto(f); }}
+          />
+          <button
+            type="button"
             onClick={() => setImg(null)}
             className="inline-flex items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2.5 py-1 text-xs"
           >
@@ -215,10 +254,11 @@ export function NotaryPhotoWorkspace() {
       <div className="grid grid-cols-1 lg:grid-cols-12">
         <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[var(--color-border-default)] p-4 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1">
+            <label htmlFor="notary-header" className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1">
               Court / Notary Header
             </label>
             <input
+              id="notary-header"
               type="text"
               value={headerText}
               onChange={(e) => setHeaderText(e.target.value)}
@@ -226,21 +266,24 @@ export function NotaryPhotoWorkspace() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1">
+            <label htmlFor="notary-name" className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1">
               Applicant / Deponent Name
             </label>
             <input
+              id="notary-name"
               type="text"
+              placeholder="Enter applicant name"
               value={applicantName}
               onChange={(e) => setApplicantName(e.target.value)}
               className="w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-3 py-1.5 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1">
+            <label htmlFor="notary-date" className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1">
               Attestation Date
             </label>
             <input
+              id="notary-date"
               type="date"
               value={dateStr}
               onChange={(e) => setDateStr(e.target.value)}

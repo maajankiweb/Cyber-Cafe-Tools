@@ -16,10 +16,15 @@ type WatermarkColor = "red" | "blue" | "black";
 type SheetLayout = "top-1" | "top-2" | "single-pvc";
 
 export function AadhaarPanMaskWorkspace() {
-  const [frontSrc, setFrontSrc] = useState<string | null>(null);
-  const [backSrc, setBackSrc] = useState<string | null>(null);
+  const [frontImg, setFrontImg] = useState<HTMLImageElement | null>(null);
+  const [backImg, setBackImg] = useState<HTMLImageElement | null>(null);
   const [activeSide, setActiveSide] = useState<"front" | "back">("front");
-  const [rotation, setRotation] = useState(0);
+  const [rotFront, setRotFront] = useState(0);
+  const [rotBack, setRotBack] = useState(0);
+  const [statusMsg, setStatusMsg] = useState("");
+  const rotation = activeSide === "front" ? rotFront : rotBack;
+  const setRotation = (fn: (r: number) => number) =>
+    activeSide === "front" ? setRotFront(fn) : setRotBack(fn);
 
   const [maskPattern, setMaskPattern] = useState<MaskPattern>("uidai");
   const [maskText, setMaskText] = useState("XXXX XXXX");
@@ -36,24 +41,36 @@ export function AadhaarPanMaskWorkspace() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const acceptFile = (side: "front" | "back", file: File) => {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStatusMsg("Unsupported file. Upload a JPG, PNG, or WEBP image.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setStatusMsg("File exceeds 15 MB. Choose a smaller image.");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      if (side === "front") setFrontImg(img);
+      else setBackImg(img);
+      setActiveSide(side);
+      setStatusMsg("");
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setStatusMsg("Could not read that image. Try another JPG or PNG.");
+    };
+    img.src = url;
+  };
+
   const onFile =
     (side: "front" | "back") => (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      if (side === "front") {
-        setFrontSrc((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setActiveSide("front");
-      } else {
-        setBackSrc((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setActiveSide("back");
-      }
+      e.target.value = "";
+      if (file) acceptFile(side, file);
     };
 
   const applyPreset = (preset: "8digits" | "qr" | "dob" | "pan" | "reset") => {
@@ -98,36 +115,57 @@ export function AadhaarPanMaskWorkspace() {
   };
 
   const renderCard = useCallback(
-    (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    (
+      ctx: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      img: HTMLImageElement | null,
+      rot: number
+    ) => {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, w, h);
 
-      const activeSrc = activeSide === "front" ? frontSrc : backSrc;
+      const bx = Math.min(posX, w - 20);
+      const by = Math.min(posY, h - 20);
+      const bw = Math.min(boxW, w - bx);
+      const bh = Math.min(boxH, h - by);
 
       const drawOverlay = () => {
-        // Masking box
         if (maskPattern === "uidai" || maskPattern === "white") {
           ctx.fillStyle = "#ffffff";
-          ctx.fillRect(posX, posY, boxW, boxH);
+          ctx.fillRect(bx, by, bw, bh);
           ctx.strokeStyle = "#cbd5e1";
           ctx.lineWidth = 2;
-          ctx.strokeRect(posX, posY, boxW, boxH);
-          if (maskPattern === "uidai") {
+          ctx.strokeRect(bx, by, bw, bh);
+          if (maskPattern === "uidai" && maskText.trim()) {
             ctx.fillStyle = "#0f172a";
             ctx.font = "bold 28px monospace";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(maskText, posX + boxW / 2, posY + boxH / 2);
+            ctx.fillText(maskText, bx + bw / 2, by + bh / 2, Math.max(10, bw - 12));
           }
         } else if (maskPattern === "black") {
           ctx.fillStyle = "#0f172a";
-          ctx.fillRect(posX, posY, boxW, boxH);
+          ctx.fillRect(bx, by, bw, bh);
         } else {
-          ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
-          ctx.fillRect(posX, posY, boxW, boxH);
+          // Opaque pixelation: shrink the region to a few pixels and scale
+          // back up, so the original digits cannot show through.
+          const tmp = document.createElement("canvas");
+          tmp.width = Math.max(2, Math.round(bw / 18));
+          tmp.height = Math.max(2, Math.round(bh / 18));
+          const tctx = tmp.getContext("2d");
+          if (tctx) {
+            tctx.drawImage(ctx.canvas, bx, by, bw, bh, 0, 0, tmp.width, tmp.height);
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(tmp, 0, 0, tmp.width, tmp.height, bx, by, bw, bh);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(bx, by, bw, bh);
+          }
         }
 
-        // KYC Watermark Stamp
         if (useWatermark && wmText.trim()) {
           ctx.save();
           ctx.translate(w / 2, h / 2);
@@ -144,27 +182,24 @@ export function AadhaarPanMaskWorkspace() {
           ctx.font = "bold 22px sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(wmText.toUpperCase(), 0, 0);
+          ctx.fillText(wmText.toUpperCase(), 0, 0, 500);
           ctx.restore();
         }
       };
 
-      if (!activeSrc) {
-        // Sample UIDAI Masked Aadhaar Card preview
+      if (!img) {
+        // Sample preview only; export is disabled until a real image loads.
         ctx.strokeStyle = "#cbd5e1";
         ctx.lineWidth = 3;
         ctx.strokeRect(4, 4, w - 8, h - 8);
-
         ctx.fillStyle = "#dc2626";
         ctx.fillRect(32, 28, w - 64, 14);
         ctx.fillStyle = "#16a34a";
         ctx.fillRect(32, 46, w - 64, 14);
-
         ctx.fillStyle = "#0f172a";
         ctx.font = "bold 26px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("GOVERNMENT OF INDIA — SAMPLE AADHAAR", w / 2, 102);
-
+        ctx.fillText("SAMPLE CARD — UPLOAD YOUR IMAGE", w / 2, 102);
         ctx.fillStyle = "#f1f5f9";
         ctx.fillRect(50, 140, 180, 210);
         ctx.strokeStyle = "#94a3b8";
@@ -172,38 +207,43 @@ export function AadhaarPanMaskWorkspace() {
         ctx.fillStyle = "#64748b";
         ctx.font = "bold 18px sans-serif";
         ctx.fillText("PHOTO", 140, 250);
-
         ctx.textAlign = "left";
         ctx.fillStyle = "#0f172a";
         ctx.font = "bold 24px sans-serif";
-        ctx.fillText("Name: Rahul Kumar", 260, 180);
+        ctx.fillText("Name: Sample Name", 260, 180);
         ctx.font = "20px sans-serif";
-        ctx.fillText("DOB: 15/08/1998", 260, 225);
-        ctx.fillText("Gender: MALE", 260, 265);
-
+        ctx.fillText("DOB: 01/01/2000", 260, 225);
+        ctx.fillText("Gender: —", 260, 265);
         ctx.font = "bold 30px monospace";
-        ctx.fillText("4829 7310 1234", 260, 420);
-
+        ctx.fillText("0000 0000 1234", 260, 420);
         drawOverlay();
         return;
       }
 
-      const img = new Image();
-      img.onload = () => {
-        ctx.save();
-        ctx.translate(w / 2, h / 2);
-        ctx.rotate((rotation * Math.PI) / 180);
-        if (rotation % 180 === 0) {
-          ctx.drawImage(img, -w / 2, -h / 2, w, h);
-        } else {
-          ctx.drawImage(img, -h / 2, -w / 2, h, w);
-        }
-        ctx.restore();
-        drawOverlay();
-      };
-      img.src = activeSrc;
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate((rot * Math.PI) / 180);
+      const destW = rot % 180 === 0 ? w : h;
+      const destH = rot % 180 === 0 ? h : w;
+      // Center-crop to card ratio instead of stretching.
+      const targetRatio = destW / destH;
+      const srcRatio = img.width / img.height;
+      let sw = img.width;
+      let sh = img.height;
+      let sx = 0;
+      let sy = 0;
+      if (srcRatio > targetRatio) {
+        sw = img.height * targetRatio;
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width / targetRatio;
+        sy = (img.height - sh) / 2;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, -destW / 2, -destH / 2, destW, destH);
+      ctx.restore();
+      drawOverlay();
     },
-    [activeSide, frontSrc, backSrc, rotation, maskPattern, maskText, posX, posY, boxW, boxH, useWatermark, wmColor, wmText]
+    [maskPattern, maskText, posX, posY, boxW, boxH, useWatermark, wmColor, wmText]
   );
 
   useEffect(() => {
@@ -213,28 +253,91 @@ export function AadhaarPanMaskWorkspace() {
     canvas.height = 638;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    renderCard(ctx, 1011, 638);
-  }, [renderCard]);
+    renderCard(
+      ctx,
+      1011,
+      638,
+      activeSide === "front" ? frontImg : backImg,
+      activeSide === "front" ? rotFront : rotBack
+    );
+  }, [renderCard, activeSide, frontImg, backImg, rotFront, rotBack]);
 
-  const downloadPng = () => {
-    const c = canvasRef.current;
-    if (!c) return;
-    const a = document.createElement("a");
-    a.download = `masked-id-${activeSide}.png`;
-    a.href = c.toDataURL("image/png");
-    a.click();
+  const activeImg = activeSide === "front" ? frontImg : backImg;
+  const hasAny = Boolean(frontImg || backImg);
+
+  const renderSideDataUrl = (img: HTMLImageElement, rot: number): string => {
+    const c = document.createElement("canvas");
+    c.width = 1011;
+    c.height = 638;
+    const ctx = c.getContext("2d");
+    if (ctx) renderCard(ctx, 1011, 638, img, rot);
+    return c.toDataURL("image/jpeg", 0.95);
   };
 
-  const downloadPdf = async () => {
-    const c = canvasRef.current;
-    if (!c) return;
-    const { jsPDF } = await import("jspdf");
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    doc.addImage(c.toDataURL("image/png"), "PNG", 15, 18, 85.6, 54);
-    if (sheetLayout === "top-2") {
-      doc.addImage(c.toDataURL("image/png"), "PNG", 108, 18, 85.6, 54);
+  const downloadPng = () => {
+    if (!activeImg) {
+      setStatusMsg("Upload the " + activeSide + " image first — the sample card cannot be downloaded.");
+      return;
     }
-    doc.save("masked-aadhaar-pan-a4.pdf");
+    const c = document.createElement("canvas");
+    c.width = 1011;
+    c.height = 638;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    renderCard(ctx, 1011, 638, activeImg, rotation);
+    c.toBlob((blob) => {
+      if (!blob) {
+        setStatusMsg("Could not create the PNG. Please try again.");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.download = `masked-id-${activeSide}.png`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  };
+
+  const buildPdf = async () => {
+    const { jsPDF } = await import("jspdf");
+    if (sheetLayout === "single-pvc") {
+      if (!activeImg) return null;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [85.6, 54] });
+      doc.addImage(renderSideDataUrl(activeImg, rotation), "JPEG", 0, 0, 85.6, 54);
+      return doc;
+    }
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pairs = sheetLayout === "top-2" ? 2 : 1;
+    for (let i = 0; i < pairs; i++) {
+      const y = 18 + i * 66;
+      if (frontImg) doc.addImage(renderSideDataUrl(frontImg, rotFront), "JPEG", 15, y, 85.6, 54);
+      if (backImg) doc.addImage(renderSideDataUrl(backImg, rotBack), "JPEG", 108, y, 85.6, 54);
+    }
+    return doc;
+  };
+
+  const downloadPdf = async (printNow = false) => {
+    if (!hasAny) {
+      setStatusMsg("Upload at least one side first — the sample card cannot be downloaded.");
+      return;
+    }
+    try {
+      const doc = await buildPdf();
+      if (!doc) {
+        setStatusMsg("Upload the " + activeSide + " image for the single-card layout.");
+        return;
+      }
+      if (printNow) {
+        doc.autoPrint();
+        const win = window.open(doc.output("bloburl"), "_blank", "noopener,noreferrer");
+        if (!win) setStatusMsg("Print window was blocked. Allow pop-ups or download the PDF.");
+      } else {
+        doc.save("masked-aadhaar-pan-a4.pdf");
+      }
+    } catch {
+      setStatusMsg("Could not create the PDF. Try downloading the PNG instead.");
+    }
   };
 
   return (
@@ -242,6 +345,11 @@ export function AadhaarPanMaskWorkspace() {
       {/* Left Sidebar */}
       <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[var(--color-border-default)] bg-[var(--color-surface-muted)] flex flex-col justify-between max-h-[780px] no-print">
         <div className="p-4 space-y-5 overflow-y-auto flex-1">
+          {statusMsg && (
+            <p role="alert" className="text-xs font-semibold text-[var(--color-error-text)]">
+              {statusMsg}
+            </p>
+          )}
           {/* 1. Upload */}
           <div className="space-y-2">
             <h2 className="text-[12px] font-extrabold text-[var(--color-text-primary)] flex items-center gap-1.5">
@@ -251,15 +359,23 @@ export function AadhaarPanMaskWorkspace() {
               <span>Upload ID Card Document</span>
             </h2>
             <div className="grid grid-cols-2 gap-2">
-              <label className="py-2 px-2.5 rounded-[var(--radius-xs)] border border-dashed border-[var(--color-border-strong)] hover:border-[var(--color-accent)] text-center text-[11px] font-bold text-[var(--color-text-primary)] cursor-pointer inline-flex items-center justify-center gap-1">
+              <label
+                className="py-2 px-2.5 rounded-[var(--radius-xs)] border border-dashed border-[var(--color-border-strong)] hover:border-[var(--color-accent)] text-center text-[11px] font-bold text-[var(--color-text-primary)] cursor-pointer inline-flex items-center justify-center gap-1"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) acceptFile("front", f); }}
+              >
                 <Upload className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
                 <span>Upload Front *</span>
-                <input type="file" accept="image/*" onChange={onFile("front")} className="sr-only" />
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile("front")} className="sr-only" />
               </label>
-              <label className="py-2 px-2.5 rounded-[var(--radius-xs)] border border-dashed border-[var(--color-border-strong)] hover:border-[var(--color-accent)] text-center text-[11px] font-bold text-[var(--color-text-primary)] cursor-pointer inline-flex items-center justify-center gap-1">
+              <label
+                className="py-2 px-2.5 rounded-[var(--radius-xs)] border border-dashed border-[var(--color-border-strong)] hover:border-[var(--color-accent)] text-center text-[11px] font-bold text-[var(--color-text-primary)] cursor-pointer inline-flex items-center justify-center gap-1"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) acceptFile("back", f); }}
+              >
                 <Upload className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
                 <span>Upload Back</span>
-                <input type="file" accept="image/*" onChange={onFile("back")} className="sr-only" />
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile("back")} className="sr-only" />
               </label>
             </div>
           </div>
@@ -325,14 +441,14 @@ export function AadhaarPanMaskWorkspace() {
                 <label className="block text-[10.5px] font-semibold text-[var(--color-text-secondary)] mb-1">
                   Mask Pattern
                 </label>
-                <select
+                <select aria-label="Mask pattern"
                   value={maskPattern}
                   onChange={(e) => setMaskPattern(e.target.value as MaskPattern)}
                   className="w-full px-2 py-1.5 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] text-[11px]"
                 >
                   <option value="uidai">UIDAI (XXXX XXXX)</option>
                   <option value="black">Solid Black Bar</option>
-                  <option value="blur">Pixelate Blur</option>
+                  <option value="blur">Pixelate (Opaque)</option>
                   <option value="white">Clean Whiteout</option>
                 </select>
               </div>
@@ -340,7 +456,7 @@ export function AadhaarPanMaskWorkspace() {
                 <label className="block text-[10.5px] font-semibold text-[var(--color-text-secondary)] mb-1">
                   Mask Text
                 </label>
-                <input
+                <input aria-label="Mask text"
                   type="text"
                   value={maskText}
                   onChange={(e) => setMaskText(e.target.value)}
@@ -359,6 +475,7 @@ export function AadhaarPanMaskWorkspace() {
                   type="range"
                   min={0}
                   max={900}
+                  aria-label="Mask position X"
                   value={posX}
                   onChange={(e) => setPosX(Number(e.target.value))}
                   className="w-full accent-[var(--color-accent)]"
@@ -373,6 +490,7 @@ export function AadhaarPanMaskWorkspace() {
                   type="range"
                   min={0}
                   max={580}
+                  aria-label="Mask position Y"
                   value={posY}
                   onChange={(e) => setPosY(Number(e.target.value))}
                   className="w-full accent-[var(--color-accent)]"
@@ -387,6 +505,7 @@ export function AadhaarPanMaskWorkspace() {
                   type="range"
                   min={40}
                   max={600}
+                  aria-label="Mask width"
                   value={boxW}
                   onChange={(e) => setBoxW(Number(e.target.value))}
                   className="w-full accent-[var(--color-accent)]"
@@ -401,6 +520,7 @@ export function AadhaarPanMaskWorkspace() {
                   type="range"
                   min={20}
                   max={350}
+                  aria-label="Mask height"
                   value={boxH}
                   onChange={(e) => setBoxH(Number(e.target.value))}
                   className="w-full accent-[var(--color-accent)]"
@@ -418,7 +538,7 @@ export function AadhaarPanMaskWorkspace() {
               <span>KYC Watermark Stamp</span>
             </h2>
             <div className="grid grid-cols-2 gap-2">
-              <select
+              <select aria-label="Watermark on or off"
                 value={useWatermark ? "yes" : "no"}
                 onChange={(e) => setUseWatermark(e.target.value === "yes")}
                 className="px-2 py-1.5 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] text-[11px]"
@@ -426,7 +546,7 @@ export function AadhaarPanMaskWorkspace() {
                 <option value="yes">Stamp KYC Watermark</option>
                 <option value="no">No Watermark</option>
               </select>
-              <select
+              <select aria-label="Watermark color"
                 value={wmColor}
                 onChange={(e) => setWmColor(e.target.value as WatermarkColor)}
                 className="px-2 py-1.5 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] text-[11px]"
@@ -436,7 +556,7 @@ export function AadhaarPanMaskWorkspace() {
                 <option value="black">Carbon Black</option>
               </select>
             </div>
-            <input
+            <input aria-label="Watermark text"
               type="text"
               value={wmText}
               onChange={(e) => setWmText(e.target.value)}
@@ -453,14 +573,14 @@ export function AadhaarPanMaskWorkspace() {
               </span>
               <span>Paper Conservation Layout</span>
             </h2>
-            <select
+            <select aria-label="Sheet layout"
               value={sheetLayout}
               onChange={(e) => setSheetLayout(e.target.value as SheetLayout)}
               className="w-full px-2.5 py-2 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] text-[11px]"
             >
-              <option value="top-1">Top 1 Pair (Conserves 75% Paper)</option>
-              <option value="top-2">Top 2 Pairs (Conserves 50% Paper)</option>
-              <option value="single-pvc">Single Card PVC Sized (86 × 54 mm)</option>
+              <option value="top-1">Top of A4: Front + Back Pair</option>
+              <option value="top-2">Top of A4: 2 Pairs (Front + Back ×2)</option>
+              <option value="single-pvc">Single Card Page (85.6 × 54 mm, active side)</option>
             </select>
           </div>
         </div>
@@ -476,14 +596,14 @@ export function AadhaarPanMaskWorkspace() {
           </button>
           <button
             type="button"
-            onClick={() => void downloadPdf()}
+            onClick={() => void downloadPdf(false)}
             className="py-2 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] text-[11px] font-bold"
           >
             PDF
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => void downloadPdf(true)}
             className="py-2 rounded-[var(--radius-xs)] bg-[var(--color-accent)] text-[var(--color-on-accent)] text-[11px] font-bold"
           >
             Print Sheet
@@ -527,11 +647,11 @@ export function AadhaarPanMaskWorkspace() {
             </button>
           </div>
           <div className="inline-flex items-center gap-2 border border-[var(--color-border-default)] rounded-[var(--radius-step8)] px-2.5 py-1 text-[11px] font-bold">
-            <button type="button" onClick={() => setZoom((z) => Math.max(70, z - 10))}>
+            <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(70, z - 10))}>
               −
             </button>
             <span>{zoom}%</span>
-            <button type="button" onClick={() => setZoom((z) => Math.min(120, z + 10))}>
+            <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(120, z + 10))}>
               +
             </button>
           </div>
@@ -554,12 +674,12 @@ export function AadhaarPanMaskWorkspace() {
         <div className="px-4 py-2.5 border-t border-[var(--color-border-default)] bg-[var(--color-surface-muted)] flex flex-wrap items-center justify-between gap-2 no-print">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--color-text-secondary)]">
             <ShieldCheck className="w-4 h-4 text-[var(--color-accent)]" aria-hidden="true" />
-            UIDAI Masked Aadhaar Standard (XXXX-XXXX-1234)
+            Mask covers the first 8 digits — verify every digit is hidden before sharing
           </span>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => void downloadPdf(true)}
               className="px-3.5 py-1.5 rounded-[var(--radius-xs)] bg-[var(--color-accent)] text-[var(--color-on-accent)] text-[11.5px] font-bold inline-flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" aria-hidden="true" />
@@ -567,7 +687,7 @@ export function AadhaarPanMaskWorkspace() {
             </button>
             <button
               type="button"
-              onClick={() => void downloadPdf()}
+              onClick={() => void downloadPdf(false)}
               className="px-3.5 py-1.5 rounded-[var(--radius-xs)] bg-[var(--color-text-primary)] text-[var(--color-on-accent)] text-[11.5px] font-bold inline-flex items-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5" aria-hidden="true" />

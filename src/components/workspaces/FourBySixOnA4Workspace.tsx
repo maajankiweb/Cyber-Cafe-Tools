@@ -40,16 +40,26 @@ export function FourBySixOnA4Workspace() {
   const file2Ref = useRef<HTMLInputElement | null>(null);
 
   const loadSlot = (file: File, slot: 1 | 2) => {
-    if (!file.type.startsWith("image/")) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStatusMsg("Unsupported file. Upload a JPG, PNG, or WEBP photo.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setStatusMsg("File exceeds 15 MB. Choose a smaller photo.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
         if (slot === 1) setImg1(img);
         else setImg2(img);
+        setStatusMsg(`Photo ${slot} loaded.`);
       };
+      img.onerror = () => setStatusMsg("Could not read that image. Try another JPG or PNG.");
       img.src = reader.result as string;
     };
+    reader.onerror = () => setStatusMsg("Could not read that file.");
     reader.readAsDataURL(file);
   };
 
@@ -62,7 +72,6 @@ export function FourBySixOnA4Workspace() {
           const blob = await item.getType(imgType);
           const file = new File([blob], "clipboard.png", { type: imgType });
           loadSlot(file, img1 ? 2 : 1);
-          setStatusMsg("Pasted image from clipboard.");
           return;
         }
       }
@@ -78,7 +87,10 @@ export function FourBySixOnA4Workspace() {
       for (let i = 0; i < items.length; i++) {
         if (items[i].type.startsWith("image/")) {
           const f = items[i].getAsFile();
-          if (f) loadSlot(f, img1 ? 2 : 1);
+          if (f) {
+            loadSlot(f, img1 ? 2 : 1);
+            break;
+          }
         }
       }
     };
@@ -86,7 +98,7 @@ export function FourBySixOnA4Workspace() {
     return () => window.removeEventListener("paste", onPaste);
   }, [img1]);
 
-  const drawA4 = useCallback(() => {
+  const drawA4 = useCallback((forExport = false) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const W = orientation === "portrait" ? 2480 : 3508;
@@ -102,16 +114,20 @@ export function FourBySixOnA4Workspace() {
     const pxPerMm = 300 / 25.4;
     const pad = marginMode === "borderless" ? 0 : marginMode === "5mm" ? Math.round(5 * pxPerMm) : Math.round(2 * pxPerMm);
 
-    // 4x6 inch in px @ 300 DPI = 1200 x 1800
-    const slotW = arrangement === "grid-4" ? Math.round(1140) : Math.round(1800);
-    const slotH = arrangement === "grid-4" ? Math.round(1660) : Math.round(1200);
+    // 4x6 inch in px @ 300 DPI = 1200 x 1800. Dual layout uses exact
+    // 1800 x 1200 (landscape photo) on portrait A4, and exact 1200 x 1800
+    // (portrait photo) side-by-side on landscape A4. Four true 4x6 prints
+    // cannot fit on one A4, so grid-4 cells are smaller (noted in the UI).
+    const landscape = orientation === "landscape";
+    const slotW = arrangement === "grid-4" ? (landscape ? 1660 : 1140) : landscape ? 1200 : 1800;
+    const slotH = arrangement === "grid-4" ? (landscape ? 1140 : 1660) : landscape ? 1800 : 1200;
 
     const slots: { x: number; y: number; w: number; h: number; img: HTMLImageElement | null; label: string }[] = [];
 
     if (arrangement === "grid-4") {
       const gap = Math.round(6 * pxPerMm);
       const startX = (W - (slotW * 2 + gap)) / 2;
-      const startY = Math.round(8 * pxPerMm);
+      const startY = Math.max(0, (H - (slotH * 2 + gap)) / 2);
       const imgs = [img1, img2 || img1, img1, img2 || img1];
       for (let i = 0; i < 4; i++) {
         const c = i % 2;
@@ -125,6 +141,15 @@ export function FourBySixOnA4Workspace() {
           label: `Photo ${i + 1}`,
         });
       }
+    } else if (landscape) {
+      const gap = Math.round(6 * pxPerMm);
+      const y = Math.round((H - slotH) / 2);
+      const firstX =
+        arrangement === "top-saving" ? Math.round(8 * pxPerMm) : Math.round((W - (slotW * 2 + gap)) / 2);
+      const secondX =
+        arrangement === "top-saving" ? firstX + slotW + gap : W - slotW - Math.round(8 * pxPerMm);
+      slots.push({ x: firstX, y, w: slotW, h: slotH, img: img1, label: "Photo 1 (Left)" });
+      slots.push({ x: secondX, y, w: slotW, h: slotH, img: img2, label: "Photo 2 (Right)" });
     } else {
       const startX = (W - slotW) / 2;
       const topY = Math.round(8 * pxPerMm);
@@ -163,7 +188,7 @@ export function FourBySixOnA4Workspace() {
         const dh = s.img.height * scale;
         ctx.drawImage(s.img, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
         ctx.restore();
-      } else {
+      } else if (!forExport) {
         ctx.fillStyle = "rgb(248, 250, 252)";
         ctx.fillRect(ix, iy, iw, ih);
         ctx.fillStyle = "rgb(148, 163, 184)";
@@ -172,7 +197,24 @@ export function FourBySixOnA4Workspace() {
         ctx.fillText(s.label, s.x + s.w / 2, s.y + s.h / 2);
       }
 
-      if (cutGuide !== "none") {
+      if (cutGuide === "ticks") {
+        ctx.strokeStyle = "rgb(100, 116, 139)";
+        ctx.lineWidth = 3;
+        const t = 42;
+        const corners: [number, number, number, number][] = [
+          [s.x, s.y, 1, 1],
+          [s.x + s.w, s.y, -1, 1],
+          [s.x, s.y + s.h, 1, -1],
+          [s.x + s.w, s.y + s.h, -1, -1],
+        ];
+        ctx.beginPath();
+        corners.forEach(([cx, cy, dx, dy]) => {
+          ctx.moveTo(cx + dx * t, cy);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx, cy + dy * t);
+        });
+        ctx.stroke();
+      } else if (cutGuide !== "none") {
         ctx.strokeStyle = "rgb(148, 163, 184)";
         ctx.lineWidth = 3;
         if (cutGuide === "dashed") ctx.setLineDash([16, 12]);
@@ -189,28 +231,52 @@ export function FourBySixOnA4Workspace() {
 
   const loadedCount = (img1 ? 1 : 0) + (img2 ? 1 : 0);
 
+  const captureSheet = (): string | null => {
+    if (!canvasRef.current || loadedCount === 0) {
+      setStatusMsg("Upload at least one photo first.");
+      return null;
+    }
+    drawA4(true);
+    try {
+      return canvasRef.current.toDataURL("image/jpeg", 0.95);
+    } catch {
+      setStatusMsg("Could not create the sheet image. Try smaller photos.");
+      return null;
+    } finally {
+      drawA4(false);
+    }
+  };
+
   const exportJpg = () => {
-    if (!canvasRef.current) return;
+    const dataUrl = captureSheet();
+    if (!dataUrl) return;
     const link = document.createElement("a");
     link.download = "4x6-on-a4-300dpi.jpg";
-    link.href = canvasRef.current.toDataURL("image/jpeg", 0.95);
+    link.href = dataUrl;
     link.click();
     setStatusMsg("Downloaded 300 DPI JPG sheet.");
   };
 
   const exportPdf = (printNow: boolean) => {
-    if (!canvasRef.current) return;
-    const pdf = new jsPDF({ orientation, unit: "mm", format: "a4" });
-    const wMm = orientation === "portrait" ? 210 : 297;
-    const hMm = orientation === "portrait" ? 297 : 210;
-    pdf.addImage(canvasRef.current.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, wMm, hMm);
-    if (printNow) {
-      pdf.autoPrint();
-      window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
-      setStatusMsg("Opened A4 print preview.");
-    } else {
-      pdf.save("4x6-photos-on-a4.pdf");
-      setStatusMsg("Downloaded true-scale A4 PDF.");
+    const dataUrl = captureSheet();
+    if (!dataUrl) return;
+    try {
+      const pdf = new jsPDF({ orientation, unit: "mm", format: "a4" });
+      const wMm = orientation === "portrait" ? 210 : 297;
+      const hMm = orientation === "portrait" ? 297 : 210;
+      pdf.addImage(dataUrl, "JPEG", 0, 0, wMm, hMm);
+      if (printNow) {
+        pdf.autoPrint();
+        const win = window.open(pdf.output("bloburl"), "_blank", "noopener,noreferrer");
+        setStatusMsg(
+          win ? "Opened A4 print preview. Print at 100% scale." : "Print window was blocked. Allow pop-ups or download the PDF."
+        );
+      } else {
+        pdf.save("4x6-photos-on-a4.pdf");
+        setStatusMsg("Downloaded true-scale A4 PDF.");
+      }
+    } catch {
+      setStatusMsg("Could not create the PDF. Try downloading the JPG instead.");
     }
   };
 
@@ -243,6 +309,8 @@ export function FourBySixOnA4Workspace() {
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) loadSlot(f, 1); }}
                 onClick={() => file1Ref.current?.click()}
                 className="flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] py-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
               >
@@ -251,6 +319,8 @@ export function FourBySixOnA4Workspace() {
               </button>
               <button
                 type="button"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) loadSlot(f, 2); }}
                 onClick={() => file2Ref.current?.click()}
                 className="flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] py-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
               >
@@ -260,22 +330,23 @@ export function FourBySixOnA4Workspace() {
               <input
                 ref={file1Ref}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                onChange={(e) => e.target.files?.[0] && loadSlot(e.target.files[0], 1)}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) loadSlot(f, 1); }}
               />
               <input
                 ref={file2Ref}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                onChange={(e) => e.target.files?.[0] && loadSlot(e.target.files[0], 2)}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) loadSlot(f, 2); }}
               />
             </div>
 
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
+                disabled={!img1 && !img2}
                 onClick={() => {
                   const a = img1;
                   setImg1(img2);
@@ -287,6 +358,7 @@ export function FourBySixOnA4Workspace() {
               </button>
               <button
                 type="button"
+                disabled={!img1}
                 onClick={() => img1 && setImg2(img1)}
                 className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2 py-1 text-xs text-[var(--color-text-secondary)]"
               >
@@ -338,6 +410,12 @@ export function FourBySixOnA4Workspace() {
               ))}
             </div>
 
+            {arrangement === "grid-4" && (
+              <p className="text-[11px] text-[var(--color-text-muted)]">
+                Note: four true 4×6 prints cannot fit on one A4 sheet, so grid cells are
+                slightly smaller than 4×6. Use Top-Saving / 2 Spread for exact 4×6 size.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
@@ -403,6 +481,7 @@ export function FourBySixOnA4Workspace() {
               >
                 <option value="dashed">Scissor Cut Line (Dashed)</option>
                 <option value="solid">Thin Solid Line</option>
+                <option value="ticks">Corner Ticks Only</option>
                 <option value="none">None (Clean Gap)</option>
               </select>
               <select
@@ -456,6 +535,7 @@ export function FourBySixOnA4Workspace() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                aria-label="Zoom out"
                 onClick={() => setZoom((z) => Math.max(60, z - 15))}
                 className="rounded border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-xs"
               >
@@ -464,6 +544,7 @@ export function FourBySixOnA4Workspace() {
               <span className="text-xs font-medium">{zoom}%</span>
               <button
                 type="button"
+                aria-label="Zoom in"
                 onClick={() => setZoom((z) => Math.min(130, z + 15))}
                 className="rounded border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] px-2 py-0.5 text-xs"
               >

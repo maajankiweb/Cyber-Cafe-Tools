@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeftRight,
@@ -68,6 +68,7 @@ export function PvcAutoCropWorkspace() {
   const [contrast, setContrast] = useState<number>(100);
   const [paperLayout, setPaperLayout] = useState<PaperLayout>("a4-side");
 
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(100);
   const [fullscreen, setFullscreen] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -78,6 +79,8 @@ export function PvcAutoCropWorkspace() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  sourceCanvasRef.current = sourceCanvas;
   const dragStateRef = useRef<{
     side: ActiveSide;
     action: "move" | "resize";
@@ -95,7 +98,15 @@ export function PvcAutoCropWorkspace() {
         const pdfjs = await getPdfJs();
         const task = pdfjs.getDocument({ data: bytes.slice(), password });
         const pdfDoc = await task.promise;
-        const rendered = await renderPdfPageToCanvas(pdfDoc, 1, 2.2);
+        // Scale 3.6 renders A4 at ~2140 x 3030 px so the cropped card
+        // region has enough pixels for a true 300 DPI CR80 output.
+        const rendered = await renderPdfPageToCanvas(pdfDoc, 1, 3.6);
+        if (pdfDoc.numPages > 1) {
+          setNoticeMsg(`This PDF has ${pdfDoc.numPages} pages. Only page 1 was loaded.`);
+        } else {
+          setNoticeMsg(null);
+        }
+        await task.destroy();
         setSourceCanvas(rendered);
         setIsPdf(true);
         setPendingPdfBytes(null);
@@ -123,15 +134,19 @@ export function PvcAutoCropWorkspace() {
   const ingestFile = useCallback(
     async (file: File) => {
       setErrorMsg(null);
-      setFileName(file.name);
+      if (file.size > 25 * 1024 * 1024) {
+        setErrorMsg("File exceeds 25 MB. Choose a smaller PDF or image.");
+        return;
+      }
 
       if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+        setFileName(file.name);
         const buf = await file.arrayBuffer();
         await loadPdfBytes(new Uint8Array(buf));
         return;
       }
 
-      if (file.type.startsWith("image/")) {
+      if (["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
         setIsLoadingFile(true);
         const url = URL.createObjectURL(file);
         const img = new Image();
@@ -142,10 +157,13 @@ export function PvcAutoCropWorkspace() {
           const ctx = c.getContext("2d");
           if (ctx) ctx.drawImage(img, 0, 0);
           URL.revokeObjectURL(url);
+          setFileName(file.name);
+          setNoticeMsg(null);
           setSourceCanvas(c);
           setIsPdf(false);
-          setFrontBox({ x: 0.05, y: 0.15, w: 0.42, h: 0.55 });
-          setBackBox({ x: 0.53, y: 0.15, w: 0.42, h: 0.55 });
+          const boxH = Math.min(0.8, (0.42 * img.width) / img.height / CR80_RATIO);
+          setFrontBox({ x: 0.05, y: 0.15, w: 0.42, h: boxH });
+          setBackBox({ x: 0.53, y: 0.15, w: 0.42, h: boxH });
           setViewMode("crop");
           setIsLoadingFile(false);
         };
@@ -242,24 +260,15 @@ export function PvcAutoCropWorkspace() {
     [sourceCanvas, brightness, contrast, borderStyle, cornerShape]
   );
 
-  // Update live CR-80 thumbnails & sheet preview whenever state changes
-  useEffect(() => {
-    if (!sourceCanvas) return;
-    if (frontPreviewRef.current) {
-      renderCardToCanvas(frontPreviewRef.current, frontBox, frontRot);
-    }
-    if (backPreviewRef.current && cropMode === "dual") {
-      renderCardToCanvas(backPreviewRef.current, backBox, backRot);
-    }
-
-    if (sheetPreviewRef.current) {
-      const sheet = sheetPreviewRef.current;
+  const renderSheetToCanvas = useCallback(
+    (sheet: HTMLCanvasElement) => {
+      if (!sourceCanvas) return;
       const sCtx = sheet.getContext("2d");
       if (!sCtx) return;
 
       if (paperLayout === "4x6-dual") {
-        sheet.width = 1800;
-        sheet.height = 1200;
+        sheet.width = 1200;
+        sheet.height = 1800;
       } else if (paperLayout === "single-png") {
         sheet.width = cropMode === "dual" ? CR80_W * 2 + 120 : CR80_W + 80;
         sheet.height = CR80_H + 80;
@@ -280,11 +289,9 @@ export function PvcAutoCropWorkspace() {
         const gap = 80;
         const totalW = cropMode === "dual" ? CR80_W * 2 + gap : CR80_W;
         const startX = Math.round((sheet.width - totalW) / 2);
-        const topY = 140; // Top-aligned paper saving rule
+        const topY = 140;
         sCtx.drawImage(fCanvas, startX, topY);
-        if (cropMode === "dual") {
-          sCtx.drawImage(bCanvas, startX + CR80_W + gap, topY);
-        }
+        if (cropMode === "dual") sCtx.drawImage(bCanvas, startX + CR80_W + gap, topY);
       } else if (paperLayout === "a4-stacked") {
         const startX = Math.round((sheet.width - CR80_W) / 2);
         sCtx.drawImage(fCanvas, startX, 140);
@@ -301,24 +308,36 @@ export function PvcAutoCropWorkspace() {
           sCtx.drawImage(bCanvas, startX, 140 + CR80_H + 80);
         }
       } else if (paperLayout === "4x6-dual") {
-        const w = 780;
-        const h = Math.round(w / CR80_RATIO);
-        const gap = 60;
-        const totalW = cropMode === "dual" ? w * 2 + gap : w;
-        const startX = Math.round((sheet.width - totalW) / 2);
-        const y = Math.round((sheet.height - h) / 2);
-        sCtx.drawImage(fCanvas, startX, y, w, h);
-        if (cropMode === "dual") {
-          sCtx.drawImage(bCanvas, startX + w + gap, y, w, h);
-        }
+        // Exact CR80 cards stacked on 4x6 portrait (side-by-side at true
+        // size cannot fit in 1200 px width).
+        const gap = 100;
+        const x = Math.round((sheet.width - CR80_W) / 2);
+        const totalH = cropMode === "dual" ? CR80_H * 2 + gap : CR80_H;
+        const y = Math.round((sheet.height - totalH) / 2);
+        sCtx.drawImage(fCanvas, x, y);
+        if (cropMode === "dual") sCtx.drawImage(bCanvas, x, y + CR80_H + gap);
       } else {
         sCtx.drawImage(fCanvas, 40, 40);
-        if (cropMode === "dual") {
-          sCtx.drawImage(bCanvas, 40 + CR80_W + 40, 40);
-        }
+        if (cropMode === "dual") sCtx.drawImage(bCanvas, 40 + CR80_W + 40, 40);
       }
+    },
+    [sourceCanvas, frontBox, backBox, frontRot, backRot, cropMode, paperLayout, renderCardToCanvas]
+  );
+
+  // Update live CR-80 thumbnails & sheet preview whenever state changes
+  useEffect(() => {
+    if (!sourceCanvas) return;
+    if (frontPreviewRef.current) {
+      renderCardToCanvas(frontPreviewRef.current, frontBox, frontRot);
     }
-  }, [sourceCanvas, frontBox, backBox, frontRot, backRot, cropMode, paperLayout, renderCardToCanvas]);
+    if (backPreviewRef.current && cropMode === "dual") {
+      renderCardToCanvas(backPreviewRef.current, backBox, backRot);
+    }
+
+    if (sheetPreviewRef.current) {
+      renderSheetToCanvas(sheetPreviewRef.current);
+    }
+  }, [sourceCanvas, frontBox, backBox, frontRot, backRot, cropMode, paperLayout, renderCardToCanvas, renderSheetToCanvas]);
 
   // Pointer drag / resize for crop boxes
   const onBoxPointerDown = (
@@ -356,11 +375,16 @@ export function PvcAutoCropWorkspace() {
           y: Math.min(1 - drag.orig.h, Math.max(0, drag.orig.y + dy)),
         });
       } else {
-        setter({
-          ...drag.orig,
-          w: Math.min(1 - drag.orig.x, Math.max(0.08, drag.orig.w + dx)),
-          h: Math.min(1 - drag.orig.y, Math.max(0.05, drag.orig.h + dy)),
-        });
+        // Keep the crop box at CR80 ratio so the card is not stretched.
+        const src = sourceCanvasRef.current;
+        const aspect = src ? src.width / src.height : 0.707;
+        let w = Math.min(1 - drag.orig.x, Math.max(0.08, drag.orig.w + dx));
+        let h = (w * aspect) / CR80_RATIO;
+        if (drag.orig.y + h > 1) {
+          h = 1 - drag.orig.y;
+          w = (h * CR80_RATIO) / aspect;
+        }
+        setter({ ...drag.orig, w, h });
       }
     };
     const onUp = () => {
@@ -374,74 +398,81 @@ export function PvcAutoCropWorkspace() {
     };
   }, []);
 
-  // Keyboard arrow nudge for active crop box
-  useEffect(() => {
-    if (!sourceCanvas || viewMode !== "crop") return;
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        document.activeElement?.tagName === "INPUT" ||
-        document.activeElement?.tagName === "SELECT"
-      ) {
-        return;
-      }
-      const step = e.shiftKey ? 0.012 : 0.003;
-      const setter = activeSide === "front" ? setFrontBox : setBackBox;
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        setter((b) => ({ ...b, x: Math.max(0, b.x - step) }));
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        setter((b) => ({ ...b, x: Math.min(1 - b.w, b.x + step) }));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setter((b) => ({ ...b, y: Math.max(0, b.y - step) }));
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setter((b) => ({ ...b, y: Math.min(1 - b.h, b.y + step) }));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [sourceCanvas, viewMode, activeSide]);
+  const nudgeBox = (side: ActiveSide) => (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 0.012 : 0.003;
+    const setter = side === "front" ? setFrontBox : setBackBox;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setter((b) => ({ ...b, x: Math.max(0, b.x - step) }));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setter((b) => ({ ...b, x: Math.min(1 - b.w, b.x + step) }));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setter((b) => ({ ...b, y: Math.max(0, b.y - step) }));
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setter((b) => ({ ...b, y: Math.min(1 - b.h, b.y + step) }));
+    }
+  };
 
   const buildSheetCanvas = (): HTMLCanvasElement => {
     const out = document.createElement("canvas");
-    if (sheetPreviewRef.current) {
-      out.width = sheetPreviewRef.current.width;
-      out.height = sheetPreviewRef.current.height;
-      const ctx = out.getContext("2d");
-      if (ctx) ctx.drawImage(sheetPreviewRef.current, 0, 0);
-      return out;
-    }
+    renderSheetToCanvas(out);
     return out;
   };
 
   const handleSavePng = () => {
     const sheet = buildSheetCanvas();
-    const a = document.createElement("a");
-    a.download = `pvc-auto-crop-${paperLayout}-300dpi.png`;
-    a.href = sheet.toDataURL("image/png");
-    a.click();
+    sheet.toBlob((blob) => {
+      if (!blob) {
+        setErrorMsg("Could not create the PNG. Please try again.");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.download = `pvc-auto-crop-${paperLayout}-300dpi.png`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  };
+
+  const buildPdf = async () => {
+    const { jsPDF } = await import("jspdf");
+    const sheet = buildSheetCanvas();
+    // Page size matches the sheet pixels at 300 DPI so cards print true-size.
+    const wMm = (sheet.width / 300) * 25.4;
+    const hMm = (sheet.height / 300) * 25.4;
+    const doc = new jsPDF({
+      orientation: wMm > hMm ? "landscape" : "portrait",
+      unit: "mm",
+      format: [wMm, hMm],
+    });
+    doc.addImage(sheet.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, wMm, hMm);
+    return doc;
   };
 
   const handleDownloadPdf = async () => {
-    const { jsPDF } = await import("jspdf");
-    const sheet = buildSheetCanvas();
-    const isLandscape = paperLayout === "4x6-dual";
-    const doc = new jsPDF({
-      orientation: isLandscape ? "landscape" : "portrait",
-      unit: "mm",
-      format: paperLayout === "4x6-dual" ? [152.4, 101.6] : "a4",
-    });
-    const w = doc.internal.pageSize.getWidth();
-    const h = doc.internal.pageSize.getHeight();
-    doc.addImage(sheet.toDataURL("image/png"), "PNG", 0, 0, w, h);
-    doc.save(`pvc-auto-crop-${paperLayout}-300dpi.pdf`);
+    try {
+      const doc = await buildPdf();
+      doc.save(`pvc-auto-crop-${paperLayout}-300dpi.pdf`);
+    } catch {
+      setErrorMsg("Could not create the PDF. Try Save PNG instead.");
+    }
   };
 
-  const handlePrint = () => {
-    setViewMode("sheet");
-    setTimeout(() => window.print(), 150);
+  const handlePrint = async () => {
+    try {
+      const doc = await buildPdf();
+      doc.autoPrint();
+      const win = window.open(doc.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) {
+        setErrorMsg("Print window was blocked. Allow pop-ups or download the PDF.");
+      }
+    } catch {
+      setErrorMsg("Could not prepare the print sheet. Download the PDF instead.");
+    }
   };
 
   const resetAll = () => {
@@ -457,6 +488,11 @@ export function PvcAutoCropWorkspace() {
     setErrorMsg(null);
   };
 
+  const stageImgUrl = useMemo(
+    () => (sourceCanvas ? sourceCanvas.toDataURL("image/jpeg", 0.9) : ""),
+    [sourceCanvas]
+  );
+
   // Hidden reusable file input
   const fileInput = (
     <input
@@ -469,74 +505,8 @@ export function PvcAutoCropWorkspace() {
     />
   );
 
-  // PRE-UPLOAD STATE (Dropzone matching mycafetools.com/tool/pvc-auto-crop/)
-  if (!sourceCanvas) {
-    return (
-      <div
-        className="p-5 sm:p-6 space-y-4"
-        onPaste={handlePaste}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={handleDrop}
-      >
-        {fileInput}
-
-        {errorMsg && (
-          <div
-            role="alert"
-            className="p-3 rounded-[var(--radius-sm)] bg-[var(--color-error-bg)] border border-[var(--color-error-border)] text-[var(--color-error-text)] text-xs font-semibold flex items-center justify-between gap-2"
-          >
-            <span className="inline-flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {errorMsg}
-            </span>
-            <button type="button" onClick={() => setErrorMsg(null)} className="underline text-[11px]">
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        <div
-          role="region"
-          aria-label="Document Upload Area"
-          className="bg-[var(--color-surface-strong)] border-2 border-dashed border-[var(--color-border-accent)] rounded-[var(--radius-lg)] py-14 px-6 text-center space-y-4"
-        >
-          <span className="w-12 h-12 rounded-full bg-[var(--color-surface-muted)] text-[var(--color-accent)] border border-[var(--color-border-accent)] flex items-center justify-center mx-auto shadow-[var(--shadow-3)]">
-            <CreditCard className="w-6 h-6" aria-hidden="true" />
-          </span>
-
-          <div className="space-y-1.5">
-            <h2 className="text-[17px] sm:text-[18px] font-extrabold text-[var(--color-text-primary)]">
-              Select or Drop e-Aadhaar PDF or ID Card Scan
-            </h2>
-            <p className="text-[12px] text-[var(--color-text-secondary)] max-w-xl mx-auto leading-relaxed">
-              Upload your official e-Aadhaar PDF (password-protected supported) or photo/scan, or
-              paste from clipboard (Ctrl+V). Automatically extracts both Front &amp; Back PVC cards
-              at exact 85.6 × 54.0 mm CR-80 scale.
-            </p>
-          </div>
-
-          <div className="flex justify-center pt-1">
-            <button
-              type="button"
-              disabled={isLoadingFile}
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[var(--radius-xs)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-50 active:scale-[0.98] text-[var(--color-on-accent)] text-[12.5px] font-bold cursor-pointer shadow-[var(--shadow-2)] transition-all"
-            >
-              <Upload className="w-4 h-4" aria-hidden="true" />
-              <span>
-                {isLoadingFile ? "Loading Document..." : "Choose Aadhaar PDF or ID Image"}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
-            <span>✦ 1-Click Front &amp; Back Auto Crop</span>
-            <span>✦ Password Protected PDF Support</span>
-            <span>✦ 300 DPI True Scale Printing</span>
-            <span>✦ Saves 70% A4 Paper</span>
-          </div>
-        </div>
-
+  const passwordModal = (
+    <>
         {/* Password-Protected e-Aadhaar PDF Modal */}
         {pendingPdfBytes && (
           <div
@@ -601,12 +571,84 @@ export function PvcAutoCropWorkspace() {
                   disabled={isLoadingFile}
                   className="px-4 py-2 rounded-[var(--radius-xs)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-[var(--color-on-accent)] text-xs font-bold"
                 >
-                  {isLoadingFile ? "Unlocking..." : "Unlock & Auto-Crop"}
+                  {isLoadingFile ? "Unlocking..." : "Unlock PDF"}
                 </button>
               </div>
             </form>
           </div>
         )}
+    </>
+  );
+
+  // PRE-UPLOAD STATE (Dropzone matching mycafetools.com/tool/pvc-auto-crop/)
+  if (!sourceCanvas) {
+    return (
+      <div
+        className="p-5 sm:p-6 space-y-4"
+        onPaste={handlePaste}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDrop}
+      >
+        {fileInput}
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="p-3 rounded-[var(--radius-sm)] bg-[var(--color-error-bg)] border border-[var(--color-error-border)] text-[var(--color-error-text)] text-xs font-semibold flex items-center justify-between gap-2"
+          >
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {errorMsg}
+            </span>
+            <button type="button" onClick={() => setErrorMsg(null)} className="underline text-[11px]">
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        <div
+          role="region"
+          aria-label="Document Upload Area"
+          className="bg-[var(--color-surface-strong)] border-2 border-dashed border-[var(--color-border-accent)] rounded-[var(--radius-lg)] py-14 px-6 text-center space-y-4"
+        >
+          <span className="w-12 h-12 rounded-full bg-[var(--color-surface-muted)] text-[var(--color-accent)] border border-[var(--color-border-accent)] flex items-center justify-center mx-auto shadow-[var(--shadow-3)]">
+            <CreditCard className="w-6 h-6" aria-hidden="true" />
+          </span>
+
+          <div className="space-y-1.5">
+            <h2 className="text-[17px] sm:text-[18px] font-extrabold text-[var(--color-text-primary)]">
+              Select or Drop e-Aadhaar PDF or ID Card Scan
+            </h2>
+            <p className="text-[12px] text-[var(--color-text-secondary)] max-w-xl mx-auto leading-relaxed">
+              Upload your official e-Aadhaar PDF (password-protected supported) or photo/scan, or
+              paste from clipboard (Ctrl+V). Preset crop boxes are placed over the Front &amp; Back cards — drag to adjust — then export
+              at exact 85.6 × 54.0 mm CR-80 scale.
+            </p>
+          </div>
+
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              disabled={isLoadingFile}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[var(--radius-xs)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-50 active:scale-[0.98] text-[var(--color-on-accent)] text-[12.5px] font-bold cursor-pointer shadow-[var(--shadow-2)] transition-all"
+            >
+              <Upload className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {isLoadingFile ? "Loading Document..." : "Choose Aadhaar PDF or ID Image"}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+            <span>✦ Preset Front &amp; Back Crop Boxes</span>
+            <span>✦ Password Protected PDF Support</span>
+            <span>✦ 300 DPI True Scale Printing</span>
+            <span>✦ Drag Boxes to Adjust</span>
+          </div>
+        </div>
+
+        {passwordModal}
       </div>
     );
   }
@@ -621,6 +663,23 @@ export function PvcAutoCropWorkspace() {
       }
     >
       {fileInput}
+      {passwordModal}
+
+      {(errorMsg || noticeMsg) && (
+        <div
+          role="alert"
+          className="m-4 mb-0 p-3 rounded-[var(--radius-sm)] bg-[var(--color-error-bg)] border border-[var(--color-error-border)] text-[var(--color-error-text)] text-xs font-semibold flex items-center justify-between gap-2 no-print"
+        >
+          <span>{errorMsg || noticeMsg}</span>
+          <button
+            type="button"
+            onClick={() => { setErrorMsg(null); setNoticeMsg(null); }}
+            className="underline text-[11px]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[760px]">
         {/* LEFT SIDEBAR: Steps 1-4 + Sticky EXPORT & PRINT Footer */}
@@ -726,7 +785,7 @@ export function PvcAutoCropWorkspace() {
                   className="py-1.5 px-2 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] hover:border-[var(--color-accent)] text-[11px] font-bold text-[var(--color-text-primary)] inline-flex items-center justify-center gap-1"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent)]" aria-hidden="true" />
-                  Auto-Detect Aadhaar
+                  Reset Aadhaar Boxes
                 </button>
                 <button
                   type="button"
@@ -875,7 +934,7 @@ export function PvcAutoCropWorkspace() {
               <div>
                 <div className="flex justify-between text-[10.5px] font-semibold mb-1">
                   <label htmlFor="pvc-contrast" className="text-[var(--color-text-secondary)]">
-                    Contrast / Sharpness
+                    Contrast
                   </label>
                   <span className="text-[var(--color-accent)] font-bold">{contrast}%</span>
                 </div>
@@ -925,21 +984,21 @@ export function PvcAutoCropWorkspace() {
                   className="w-full px-2.5 py-2 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] text-[11px] font-medium bg-[var(--color-surface-muted)]"
                 >
                   <option value="a4-side">
-                    A4 Sheet: Side-by-Side (Top-Aligned - Saves 70% Paper)
+                    A4 Sheet: Side-by-Side (Top-Aligned)
                   </option>
                   <option value="a4-stacked">
                     A4 Sheet: Stacked Fold (Top/Bottom with Center Fold Line)
                   </option>
                   <option value="4x6-dual">
-                    4×6 Photo Paper: Dual Card (1800 × 1200 @ 300 DPI)
+                    4×6 Photo Paper: Dual Card Stacked (1200 × 1800 @ 300 DPI)
                   </option>
                   <option value="single-png">
-                    Single High-Res PNGs (Front &amp; Back 1011 × 638 px)
+                    Card PNG (Front &amp; Back in one image, 1011 × 638 px each)
                   </option>
                 </select>
               </div>
               <p className="text-[10px] text-[var(--color-text-muted)]">
-                Adheres strictly to Top-Margin Paper Saving Rule for Cyber Cafes.
+                Cards are placed near the top of the A4 sheet so the rest of the page can be reused.
               </p>
             </div>
           </div>
@@ -975,7 +1034,7 @@ export function PvcAutoCropWorkspace() {
               </button>
               <button
                 type="button"
-                onClick={handlePrint}
+                onClick={() => void handlePrint()}
                 className="py-1.5 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] text-[11px] font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-surface-subtle)]"
               >
                 Print
@@ -997,11 +1056,11 @@ export function PvcAutoCropWorkspace() {
           <div className="px-4 py-2.5 border-b border-[var(--color-border-default)] bg-[var(--color-surface-muted)] space-y-2 no-print">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2 border border-[var(--color-border-default)] rounded-[var(--radius-step8)] px-2.5 py-1 text-[11px] font-bold text-[var(--color-text-primary)]">
-                <button type="button" onClick={() => setZoom((z) => Math.max(60, z - 10))}>
+                <button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(60, z - 10))}>
                   −
                 </button>
                 <span>{zoom}%</span>
-                <button type="button" onClick={() => setZoom((z) => Math.min(140, z + 10))}>
+                <button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(140, z + 10))}>
                   +
                 </button>
               </div>
@@ -1093,7 +1152,7 @@ export function PvcAutoCropWorkspace() {
                 }}
               >
                 <img
-                  src={sourceCanvas.toDataURL("image/png")}
+                  src={stageImgUrl}
                   alt="Uploaded document"
                   draggable={false}
                   className="w-full h-full object-contain pointer-events-none"
@@ -1101,6 +1160,10 @@ export function PvcAutoCropWorkspace() {
 
                 {/* Green Front Crop Box */}
                 <div
+                  tabIndex={0}
+                  role="button"
+                  aria-label="Front crop box. Drag to move, or focus and use arrow keys."
+                  onKeyDown={nudgeBox("front")}
                   onPointerDown={(e) => onBoxPointerDown(e, "front", "move")}
                   style={{
                     left: `${frontBox.x * 100}%`,
@@ -1123,6 +1186,10 @@ export function PvcAutoCropWorkspace() {
                 {/* Blue Back Crop Box */}
                 {cropMode === "dual" && (
                   <div
+                    tabIndex={0}
+                    role="button"
+                    aria-label="Back crop box. Drag to move, or focus and use arrow keys."
+                    onKeyDown={nudgeBox("back")}
                     onPointerDown={(e) => onBoxPointerDown(e, "back", "move")}
                     style={{
                       left: `${backBox.x * 100}%`,
@@ -1158,12 +1225,12 @@ export function PvcAutoCropWorkspace() {
           <div className="px-4 py-2.5 border-t border-[var(--color-border-default)] bg-[var(--color-surface-muted)] flex flex-wrap items-center justify-between gap-2 no-print">
             <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
               <span className="w-2 h-2 rounded-full bg-[var(--color-accent)]" />
-              Drag Green (Front) / Blue (Back) box or use Arrow keys (Shift = 5px)
+              Drag Green (Front) / Blue (Back) box, or focus a box and use Arrow keys (Shift = bigger step)
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handlePrint}
+                onClick={() => void handlePrint()}
                 className="px-3.5 py-1.5 rounded-[var(--radius-xs)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-[var(--color-on-accent)] text-[11.5px] font-bold inline-flex items-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" aria-hidden="true" />

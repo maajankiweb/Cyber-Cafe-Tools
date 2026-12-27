@@ -110,33 +110,48 @@ export function ImageExtendedWorkspace({
 
   // Blur
   const [blurPx, setBlurPx] = useState(8);
+  const [hasSig, setHasSig] = useState(false);
+  const imgElRef = useRef<HTMLImageElement | null>(null);
 
   const loadImageFile = (file: File) => {
     setError("");
     setStatus("");
-    if (!file.type.startsWith("image/")) {
-      setError("Please select a valid image file (JPG, PNG, WebP).");
+    if (!["image/jpeg", "image/png", "image/webp", "image/bmp"].includes(file.type)) {
+      setError("Please select a JPG, PNG, WebP, or BMP image.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setError("File exceeds 15 MB. Choose a smaller image.");
       return;
     }
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
+      imgElRef.current = img;
       setImgFile(file);
-      setImgUrl(url);
+      setImgUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setBgPreviewUrl("");
       setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
       setStatus(`Loaded ${file.name} (${img.naturalWidth} × ${img.naturalHeight} px)`);
     };
-    img.onerror = () => setError("Could not decode this image.");
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setError("Could not decode this image. Try a JPG or PNG.");
+    };
     img.src = url;
   };
 
   // Re-render canvas preview for interactive canvas tools
   useEffect(() => {
-    if (!imgUrl || !canvasRef.current) return;
-    const img = new Image();
-    img.onload = () => {
-      const canvas = canvasRef.current!;
-      const ctx = canvas.getContext("2d")!;
+    if (!imgUrl || !canvasRef.current || !imgElRef.current) return;
+    const img = imgElRef.current;
+    {
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
 
       if (mode === "image-rotator-flipper") {
         const rad = (angle * Math.PI) / 180;
@@ -182,7 +197,13 @@ export function ImageExtendedWorkspace({
         ctx.filter = "none";
       }
 
-      ctx.drawImage(img, 0, 0);
+      if (mode === "image-blur-tool") {
+        // Draw slightly enlarged so blur does not fade to transparent edges.
+        const pad = blurPx * 2;
+        ctx.drawImage(img, -pad, -pad, canvas.width + pad * 2, canvas.height + pad * 2);
+      } else {
+        ctx.drawImage(img, 0, 0);
+      }
       ctx.filter = "none";
 
       if (mode === "image-watermark-tool" && wmText.trim()) {
@@ -193,11 +214,10 @@ export function ImageExtendedWorkspace({
         ctx.textAlign = "center";
         ctx.translate(canvas.width / 2, canvas.height / 2);
         ctx.rotate(-Math.PI / 6);
-        ctx.fillText(wmText, 0, 0);
+        ctx.fillText(wmText, 0, 0, canvas.width * 0.92);
         ctx.restore();
       }
-    };
-    img.src = imgUrl;
+    }
   }, [
     imgUrl,
     mode,
@@ -220,45 +240,93 @@ export function ImageExtendedWorkspace({
   const exportCanvas = (mime: "image/png" | "image/jpeg" | "image/webp" = "image/png", filename = "output.png") => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.toBlob(
+    let source: HTMLCanvasElement = canvas;
+    if (mime === "image/jpeg") {
+      // JPEG has no transparency: flatten onto white, not black.
+      const flat = document.createElement("canvas");
+      flat.width = canvas.width;
+      flat.height = canvas.height;
+      const fctx = flat.getContext("2d");
+      if (fctx) {
+        fctx.fillStyle = "#ffffff";
+        fctx.fillRect(0, 0, flat.width, flat.height);
+        fctx.drawImage(canvas, 0, 0);
+        source = flat;
+      }
+    }
+    source.toBlob(
       (blob) => {
-        if (blob) {
-          downloadBlob(blob, filename);
-          setStatus(`Downloaded ${filename}!`);
+        if (!blob) {
+          setError("Could not create the output file. Try a smaller image.");
+          return;
         }
+        if (blob.type !== mime) {
+          setError(
+            `Your browser cannot encode ${mime.replace("image/", "").toUpperCase()}; it produced ${blob.type.replace("image/", "").toUpperCase()} instead, so nothing was downloaded.`
+          );
+          return;
+        }
+        setError("");
+        downloadBlob(blob, filename);
+        setStatus(`Downloaded ${filename}`);
       },
       mime,
       quality / 100
     );
   };
 
-  // Smart corner-sampled background removal
+  // Solid-color background removal: samples the border color and makes
+  // similar pixels transparent. This is not AI segmentation.
   const handleRemoveBg = () => {
-    if (!imgUrl) return;
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = img.width;
-      c.height = img.height;
-      const ctx = c.getContext("2d")!;
-      ctx.drawImage(img, 0, 0);
-      const imgData = ctx.getImageData(0, 0, c.width, c.height);
-      const d = imgData.data;
-      // Sample top-left corner pixel as background color
-      const bgR = d[0],
-        bgG = d[1],
-        bgB = d[2];
-      for (let i = 0; i < d.length; i += 4) {
-        const dist = Math.sqrt((d[i] - bgR) ** 2 + (d[i + 1] - bgG) ** 2 + (d[i + 2] - bgB) ** 2);
-        if (dist <= tolerance) {
-          d[i + 3] = 0;
-        }
-      }
-      ctx.putImageData(imgData, 0, 0);
-      setBgPreviewUrl(c.toDataURL("image/png"));
-      setStatus("Background removed! Adjust tolerance if needed and download PNG.");
+    const img = imgElRef.current;
+    if (!imgUrl || !img) return;
+    const maxDim = 4000;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    let imgData: ImageData;
+    try {
+      imgData = ctx.getImageData(0, 0, c.width, c.height);
+    } catch {
+      setError("Could not process this image. Try a smaller JPG or PNG.");
+      return;
+    }
+    const d = imgData.data;
+    // Average border pixels (top/bottom rows, left/right columns sampled).
+    let rSum = 0, gSum = 0, bSum = 0, count = 0;
+    const sample = (x: number, y: number) => {
+      const i = (y * c.width + x) * 4;
+      rSum += d[i]; gSum += d[i + 1]; bSum += d[i + 2]; count++;
     };
-    img.src = imgUrl;
+    for (let x = 0; x < c.width; x += Math.max(1, Math.floor(c.width / 60))) {
+      sample(x, 0);
+      sample(x, c.height - 1);
+    }
+    for (let y = 0; y < c.height; y += Math.max(1, Math.floor(c.height / 60))) {
+      sample(0, y);
+      sample(c.width - 1, y);
+    }
+    const bgR = rSum / count, bgG = gSum / count, bgB = bSum / count;
+    const feather = 24;
+    for (let i = 0; i < d.length; i += 4) {
+      const dist = Math.sqrt((d[i] - bgR) ** 2 + (d[i + 1] - bgG) ** 2 + (d[i + 2] - bgB) ** 2);
+      if (dist <= tolerance) {
+        d[i + 3] = 0;
+      } else if (dist < tolerance + feather) {
+        d[i + 3] = Math.round(d[i + 3] * ((dist - tolerance) / feather));
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    setBgPreviewUrl(c.toDataURL("image/png"));
+    setStatus(
+      scale < 1
+        ? `Done. Output was reduced to ${c.width} × ${c.height} px for processing. Similar-colored parts of the subject may also become transparent — check the preview.`
+        : "Done. Similar-colored parts of the subject may also become transparent — check the preview and adjust tolerance."
+    );
   };
 
   // Export Collage
@@ -275,17 +343,23 @@ export function ImageExtendedWorkspace({
     ctx.fillStyle = collageBg;
     ctx.fillRect(0, 0, c.width, c.height);
 
+    const wanted = cols * rows;
+    if (collageFiles.length < wanted) {
+      setStatus(`Only ${collageFiles.length} of ${wanted} cells will be filled; the rest stay blank.`);
+    }
     const imgs = await Promise.all(
-      collageFiles.slice(0, cols * rows).map(
+      collageFiles.slice(0, wanted).map(
         (src) =>
-          new Promise<HTMLImageElement>((res) => {
+          new Promise<HTMLImageElement | null>((res) => {
             const i = new Image();
             i.onload = () => res(i);
+            i.onerror = () => res(null);
             i.src = src;
           })
       )
     );
     imgs.forEach((im, idx) => {
+      if (!im) return;
       const col = idx % cols;
       const row = Math.floor(idx / cols);
       const x = collageGap + col * (cellW + collageGap);
@@ -300,8 +374,14 @@ export function ImageExtendedWorkspace({
       ctx.drawImage(im, x + (cellW - dw) / 2, y + (cellH - dh) / 2, dw, dh);
       ctx.restore();
     });
-    c.toBlob((b) => b && downloadBlob(b, "photo-collage.png"), "image/png");
-    setStatus("Downloaded photo collage!");
+    c.toBlob((b) => {
+      if (b) {
+        downloadBlob(b, "photo-collage.png");
+        setStatus("Downloaded photo collage.");
+      } else {
+        setError("Could not create the collage. Try fewer/smaller photos.");
+      }
+    }, "image/png");
   };
 
   return (
@@ -344,6 +424,7 @@ export function ImageExtendedWorkspace({
               onClick={() => {
                 const c = sigCanvasRef.current;
                 if (c) c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+                setHasSig(false);
               }}
               className="text-xs font-bold text-[#DC2626] hover:underline"
             >
@@ -354,7 +435,7 @@ export function ImageExtendedWorkspace({
             ref={sigCanvasRef}
             width={600}
             height={200}
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               const c = sigCanvasRef.current!;
               const ctx = c.getContext("2d")!;
               const r = c.getBoundingClientRect();
@@ -365,17 +446,18 @@ export function ImageExtendedWorkspace({
               ctx.lineCap = "round";
               setSigDrawing(true);
             }}
-            onMouseMove={(e) => {
+            onPointerMove={(e) => {
               if (!sigDrawing || !sigCanvasRef.current) return;
               const c = sigCanvasRef.current;
               const ctx = c.getContext("2d")!;
               const r = c.getBoundingClientRect();
               ctx.lineTo(((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height);
               ctx.stroke();
+              setHasSig(true);
             }}
-            onMouseUp={() => setSigDrawing(false)}
-            onMouseLeave={() => setSigDrawing(false)}
-            className="w-full border-2 border-dashed border-[#CBD5E1] rounded-[12px] bg-white cursor-crosshair"
+            onPointerUp={() => setSigDrawing(false)}
+            onPointerLeave={() => setSigDrawing(false)}
+            className="w-full border-2 border-dashed border-[#CBD5E1] rounded-[12px] bg-white cursor-crosshair touch-none"
           />
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -393,10 +475,16 @@ export function ImageExtendedWorkspace({
                 const ctx = c.getContext("2d")!;
                 ctx.clearRect(0, 0, c.width, c.height);
                 ctx.fillStyle = penColor;
-                ctx.font = "italic 52px Georgia, serif";
+                let fontSize = 52;
+                ctx.font = `italic ${fontSize}px Georgia, serif`;
+                while (ctx.measureText(typedSig).width > c.width - 40 && fontSize > 16) {
+                  fontSize -= 4;
+                  ctx.font = `italic ${fontSize}px Georgia, serif`;
+                }
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 ctx.fillText(typedSig, c.width / 2, c.height / 2);
+                setHasSig(true);
               }}
               className="px-4 py-2 rounded-[10px] bg-[#0F172A] text-white text-xs font-bold"
             >
@@ -405,7 +493,19 @@ export function ImageExtendedWorkspace({
             <button
               type="button"
               onClick={() => {
-                sigCanvasRef.current?.toBlob((b) => b && downloadBlob(b, "signature.png"), "image/png");
+                if (!hasSig) {
+                  setError("Draw or type a signature first.");
+                  return;
+                }
+                setError("");
+                sigCanvasRef.current?.toBlob((b) => {
+                  if (b) {
+                    downloadBlob(b, "signature.png");
+                    setStatus("Downloaded signature.png");
+                  } else {
+                    setError("Could not create the signature PNG.");
+                  }
+                }, "image/png");
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
             >
@@ -423,17 +523,36 @@ export function ImageExtendedWorkspace({
             <span className="text-sm font-bold">Upload 2 to 9 Photos for Collage</span>
             <input
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               multiple
               className="hidden"
               onChange={(e) => {
-                const urls = Array.from(e.target.files || []).map((f) => URL.createObjectURL(f));
-                setCollageFiles((prev) => [...prev, ...urls].slice(0, 9));
+                const files = Array.from(e.target.files || []);
+                e.target.value = "";
+                let skipped = 0;
+                const urls: string[] = [];
+                files.forEach((f) => {
+                  if (
+                    !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
+                    f.size > 15 * 1024 * 1024 ||
+                    collageFiles.length + urls.length >= 9
+                  ) {
+                    skipped++;
+                    return;
+                  }
+                  urls.push(URL.createObjectURL(f));
+                });
+                if (urls.length) setCollageFiles((prev) => [...prev, ...urls].slice(0, 9));
+                setError(
+                  skipped > 0
+                    ? `${skipped} file(s) skipped: JPG/PNG/WEBP under 15 MB, up to 9 photos.`
+                    : ""
+                );
               }}
             />
           </label>
           <div className="flex flex-wrap items-center gap-3">
-            <select
+            <select aria-label="Collage grid"
               value={collageGrid}
               onChange={(e) => setCollageGrid(e.target.value as any)}
               className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs font-semibold"
@@ -450,7 +569,7 @@ export function ImageExtendedWorkspace({
                 min={0}
                 max={60}
                 value={collageGap}
-                onChange={(e) => setCollageGap(Number(e.target.value))}
+                onChange={(e) => setCollageGap(Math.min(60, Math.max(0, Number(e.target.value) || 0)))}
                 className="w-16 px-2 py-1.5 rounded border border-[#CBD5E1] text-xs"
               />
             </label>
@@ -469,7 +588,10 @@ export function ImageExtendedWorkspace({
             {collageFiles.length > 0 && (
               <button
                 type="button"
-                onClick={() => setCollageFiles([])}
+                onClick={() => {
+                  collageFiles.forEach((u) => URL.revokeObjectURL(u));
+                  setCollageFiles([]);
+                }}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#DC2626]"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Clear
@@ -488,7 +610,15 @@ export function ImageExtendedWorkspace({
 
       {/* SINGLE IMAGE UPLOAD FOR ALL OTHER MODES */}
       {mode !== "signature-maker" && mode !== "photo-collage-maker" && (
-        <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#CBD5E1] hover:border-[#10B981] rounded-[14px] p-6 cursor-pointer bg-[#F8FAFC] text-center">
+        <label
+          className="flex flex-col items-center justify-center border-2 border-dashed border-[#CBD5E1] hover:border-[#10B981] rounded-[14px] p-6 cursor-pointer bg-[#F8FAFC] text-center"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) loadImageFile(f);
+          }}
+        >
           <Upload className="w-6 h-6 text-[#059669] mb-1.5" />
           <span className="text-sm font-bold text-[#0F172A]">
             {imgFile ? `Loaded: ${imgFile.name} (${naturalSize.w}×${naturalSize.h}px)` : "Click or Drop Image Here"}
@@ -496,9 +626,9 @@ export function ImageExtendedWorkspace({
           <span className="text-xs text-[#64748B] mt-1">Supports JPG, PNG, WebP, BMP</span>
           <input
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/bmp"
             className="hidden"
-            onChange={(e) => e.target.files?.[0] && loadImageFile(e.target.files[0])}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) loadImageFile(f); }}
           />
         </label>
       )}
@@ -513,7 +643,7 @@ export function ImageExtendedWorkspace({
                 <label className="block text-[11px] font-semibold mb-1">Width (mm)</label>
                 <input
                   type="number"
-                  value={targetMmW}
+                  min={1} value={targetMmW}
                   onChange={(e) => setTargetMmW(Number(e.target.value))}
                   className="w-full px-2.5 py-1.5 rounded border border-[#CBD5E1] text-xs"
                 />
@@ -522,7 +652,7 @@ export function ImageExtendedWorkspace({
                 <label className="block text-[11px] font-semibold mb-1">Height (mm)</label>
                 <input
                   type="number"
-                  value={targetMmH}
+                  min={1} value={targetMmH}
                   onChange={(e) => setTargetMmH(Number(e.target.value))}
                   className="w-full px-2.5 py-1.5 rounded border border-[#CBD5E1] text-xs"
                 />
@@ -531,17 +661,25 @@ export function ImageExtendedWorkspace({
                 <label className="block text-[11px] font-semibold mb-1">Target DPI</label>
                 <input
                   type="number"
-                  value={dpiVal}
+                  min={1} value={dpiVal}
                   onChange={(e) => setDpiVal(Number(e.target.value))}
                   className="w-full px-2.5 py-1.5 rounded border border-[#CBD5E1] text-xs"
                 />
               </div>
             </div>
             <div className="p-3 rounded-[10px] bg-white border border-[#E2E8F0] text-xs">
-              Required Pixels:{" "}
-              <strong className="text-[#059669]">
-                {Math.round((targetMmW / 25.4) * dpiVal)} × {Math.round((targetMmH / 25.4) * dpiVal)} px
-              </strong>
+              {targetMmW > 0 && targetMmH > 0 && dpiVal > 0 ? (
+                <>
+                  Required Pixels:{" "}
+                  <strong className="text-[#059669]">
+                    {Math.round((targetMmW / 25.4) * dpiVal)} × {Math.round((targetMmH / 25.4) * dpiVal)} px
+                  </strong>
+                </>
+              ) : (
+                <span className="text-[#DC2626] font-semibold">
+                  Enter width, height, and DPI greater than zero.
+                </span>
+              )}
             </div>
           </div>
           {naturalSize.w > 0 && (
@@ -564,12 +702,12 @@ export function ImageExtendedWorkspace({
         mode === "image-format-converter") &&
         imgUrl && (
           <div className="flex flex-wrap items-center gap-3">
-            <select
+            <select aria-label="Target format"
               value={targetFormat}
               onChange={(e) => setTargetFormat(e.target.value as any)}
               className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs font-semibold"
             >
-              <option value="image/png">PNG (Lossless)</option>
+              <option value="image/png">PNG</option>
               <option value="image/jpeg">JPG / JPEG</option>
               <option value="image/webp">WebP (Modern Compact)</option>
             </select>
@@ -583,7 +721,7 @@ export function ImageExtendedWorkspace({
               type="button"
               onClick={() => {
                 const ext = targetFormat === "image/png" ? "png" : targetFormat === "image/webp" ? "webp" : "jpg";
-                exportCanvas(targetFormat, `converted.${ext}`);
+                exportCanvas(targetFormat, `${(imgFile?.name || "converted").replace(/\.[^.]+$/, "")}.${ext}`);
               }}
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
             >
@@ -629,6 +767,11 @@ export function ImageExtendedWorkspace({
       {/* BACKGROUND REMOVER */}
       {mode === "image-background-remover" && imgUrl && (
         <div className="space-y-4">
+          <p className="text-xs text-[#475569]">
+            This is solid-color removal, not AI: it makes pixels similar to the border
+            color transparent. It works best on plain, solid backgrounds (white/blue
+            studio backdrops). Busy or gradient backgrounds will not remove cleanly.
+          </p>
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-xs font-semibold flex items-center gap-2">
               Tolerance ({tolerance}):
@@ -669,10 +812,14 @@ export function ImageExtendedWorkspace({
           </div>
           <button
             type="button"
-            onClick={() => {
-              navigator.clipboard.writeText(pickedColor.hex);
-              setCopiedHex(true);
-              setTimeout(() => setCopiedHex(false), 1500);
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(pickedColor.hex);
+                setCopiedHex(true);
+                setTimeout(() => setCopiedHex(false), 1500);
+              } catch {
+                setError("Clipboard copy was blocked. Copy the HEX value manually.");
+              }
             }}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[8px] bg-[#0F172A] text-white text-xs font-bold"
           >
@@ -695,7 +842,7 @@ export function ImageExtendedWorkspace({
           <input type="color" value={wmColor} onChange={(e) => setWmColor(e.target.value)} className="h-9 w-10" />
           <label className="text-xs font-semibold flex items-center gap-1.5">
             Size:
-            <input type="number" min={12} max={120} value={wmSize} onChange={(e) => setWmSize(Number(e.target.value))} className="w-16 px-2 py-1 rounded border border-[#CBD5E1] text-xs" />
+            <input type="number" min={12} max={120} value={wmSize} onChange={(e) => setWmSize(Math.min(200, Math.max(8, Number(e.target.value) || 32)))} className="w-16 px-2 py-1 rounded border border-[#CBD5E1] text-xs" />
           </label>
           <label className="text-xs font-semibold flex items-center gap-1.5">
             Opacity ({wmOpacity}%):
@@ -735,6 +882,10 @@ export function ImageExtendedWorkspace({
       {/* PHOTO ENHANCER */}
       {mode === "photo-enhancer" && imgUrl && (
         <div className="flex flex-wrap items-center gap-4">
+          <p className="w-full text-xs text-[#475569]">
+            Basic brightness, contrast, and saturation adjustment only — this does not
+            upscale, sharpen, or restore detail.
+          </p>
           <label className="text-xs font-semibold">
             Brightness ({brightness}%):
             <input type="range" min={50} max={200} value={brightness} onChange={(e) => setBrightness(Number(e.target.value))} className="ml-2" />
@@ -802,6 +953,10 @@ export function ImageExtendedWorkspace({
       {/* METADATA VIEWER */}
       {mode === "image-metadata-viewer" && imgFile && (
         <div className="space-y-3">
+          <p className="text-xs text-[#475569]">
+            Basic file information is shown below. EXIF fields (camera, GPS) are not
+            displayed; downloading a re-encoded copy removes embedded metadata.
+          </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="p-3 rounded-[10px] bg-[#F8FAFC] border border-[#E2E8F0]">
               <div className="text-[#64748B]">File Name</div>
@@ -822,7 +977,7 @@ export function ImageExtendedWorkspace({
           </div>
           <button
             type="button"
-            onClick={() => exportCanvas("image/jpeg", `clean-${imgFile.name}`)}
+            onClick={() => exportCanvas("image/jpeg", `clean-${imgFile.name.replace(/\.[^.]+$/, "")}.jpg`)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
           >
             <Download className="w-4 h-4" /> Strip EXIF Metadata &amp; Download Clean Copy
@@ -839,8 +994,8 @@ export function ImageExtendedWorkspace({
               if (mode !== "image-color-picker" || !canvasRef.current) return;
               const c = canvasRef.current;
               const rect = c.getBoundingClientRect();
-              const x = Math.floor(((e.clientX - rect.left) * c.width) / rect.width);
-              const y = Math.floor(((e.clientY - rect.top) * c.height) / rect.height);
+              const x = Math.min(c.width - 1, Math.max(0, Math.floor(((e.clientX - rect.left) * c.width) / rect.width)));
+              const y = Math.min(c.height - 1, Math.max(0, Math.floor(((e.clientY - rect.top) * c.height) / rect.height)));
               const [r, g, b] = c.getContext("2d")!.getImageData(x, y, 1, 1).data;
               const hex = "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
               setPickedColor({ hex, rgb: `rgb(${r}, ${g}, ${b})` });

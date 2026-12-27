@@ -46,8 +46,18 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
     }
   };
 
+  useEffect(
+    () => () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    },
+    []
+  );
+
   const capturePhoto = () => {
-    if (!videoRef.current) return;
+    if (!videoRef.current || !videoRef.current.videoWidth) {
+      setErrorMsg("Camera is not ready yet. Wait a moment and capture again.");
+      return;
+    }
     const v = videoRef.current;
     const c = document.createElement("canvas");
     c.width = v.videoWidth || 640;
@@ -63,7 +73,11 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = "";
+    if (file) acceptFile(file);
+  };
+
+  const acceptFile = (file: File) => {
     const validTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!validTypes.includes(file.type)) {
       setErrorMsg("Unsupported format. Upload a JPG, PNG, or WEBP portrait under 15 MB.");
@@ -99,9 +113,9 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const rootStyles = getComputedStyle(document.documentElement);
-    const paperColor = rootStyles.getPropertyValue("--color-surface-muted").trim() || "white";
-    const textColor = rootStyles.getPropertyValue("--color-text-primary").trim() || "black";
+    // Print sheet is always white with black text, regardless of app theme.
+    const paperColor = "#ffffff";
+    const textColor = "#111111";
 
     setIsRendering(true);
     const img = new Image();
@@ -114,15 +128,15 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
       ctx.fillStyle = paperColor;
       ctx.fillRect(0, 0, sheetW, sheetH);
 
-      const cols = paper === "4x6" ? 4 : 5;
-      const padX = 48;
-      const padY = 48;
-      const gap = 26;
-      const photoW = Math.floor((sheetW - padX * 2 - gap * (cols - 1)) / cols);
-      const photoH = Math.floor(photoW * 1.28);
-
-      const maxRows = Math.floor((sheetH - padY * 2 + gap) / (photoH + gap));
+      // Exact 35 x 45 mm photo at 300 DPI = 413 x 531 px on both papers.
+      const photoW = 413;
+      const photoH = 531;
+      const gap = 14;
+      const cols = Math.floor((sheetW + gap) / (photoW + gap));
+      const maxRows = Math.floor((sheetH + gap) / (photoH + gap));
       const total = Math.min(copies, cols * maxRows);
+      const padX = Math.round((sheetW - (cols * photoW + (cols - 1) * gap)) / 2);
+      const padY = Math.round((sheetH - (maxRows * photoH + (maxRows - 1) * gap)) / 2);
 
       for (let i = 0; i < total; i++) {
         const r = Math.floor(i / cols);
@@ -173,10 +187,45 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
   const downloadPng = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const a = document.createElement("a");
-    a.download = `passport-photos-${paper}-300dpi.png`;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setErrorMsg("Could not create the PNG. Try fewer copies or a smaller photo.");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.download = `passport-photos-${paper}-300dpi.png`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  };
+
+  const printSheet = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      const { jsPDF } = await import("jspdf");
+      const isA4 = paper === "a4";
+      const doc = new jsPDF({
+        orientation: isA4 ? "portrait" : "landscape",
+        unit: "mm",
+        format: isA4 ? "a4" : [152.4, 101.6],
+      });
+      doc.addImage(
+        canvas.toDataURL("image/jpeg", 0.95),
+        "JPEG",
+        0,
+        0,
+        isA4 ? 210 : 152.4,
+        isA4 ? 297 : 101.6
+      );
+      doc.autoPrint();
+      const win = window.open(doc.output("bloburl"), "_blank", "noopener,noreferrer");
+      if (!win) setErrorMsg("Print window was blocked. Allow pop-ups, or download the PNG and print it at 100% scale.");
+    } catch {
+      setErrorMsg("Could not prepare the print sheet. Download the PNG instead.");
+    }
   };
 
   // Screenshot 3: Centered Upload Dropzone when empty
@@ -198,7 +247,14 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
           </div>
         )}
 
-        <div className="bg-[var(--color-surface-subtle)] border-2 border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-lg)] py-12 px-6 text-center space-y-4">
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) acceptFile(f);
+          }}
+          className="bg-[var(--color-surface-subtle)] border-2 border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-lg)] py-12 px-6 text-center space-y-4">
           <span className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-surface-strong)] text-[var(--color-accent)] border border-[var(--color-border-accent)] flex items-center justify-center mx-auto">
             <Camera className="w-6 h-6" aria-hidden="true" />
           </span>
@@ -257,7 +313,7 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
           )}
 
           <p className="text-[11px] font-medium text-[var(--color-text-muted)]">
-            Supports JPG, PNG, WEBP • 4×6 (8/12) &amp; A4 (32) Sheets • 100% Private
+            Supports JPG, PNG, WEBP • Exact 35×45 mm photos • 4×6 fits 8, A4 fits 30 • Processed on this device
           </p>
         </div>
       </div>
@@ -265,6 +321,21 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
   }
 
   return (
+    <div>
+      {errorMsg && (
+        <div
+          role="alert"
+          className="m-4 mb-0 p-3 rounded-[var(--radius-sm)] bg-[var(--color-error-bg)] border border-[var(--color-error-border)] text-[var(--color-error-text)] text-xs font-semibold flex items-center justify-between gap-2 no-print"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {errorMsg}
+          </span>
+          <button type="button" onClick={() => setErrorMsg(null)} className="underline text-[11px]">
+            Dismiss
+          </button>
+        </div>
+      )}
     <div className="grid grid-cols-1 lg:grid-cols-12">
       {/* Left Controls */}
       <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-4 space-y-4 no-print">
@@ -318,7 +389,7 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
             id="passport-copies"
             type="range"
             min={2}
-            max={paper === "4x6" ? 12 : 35}
+            max={paper === "4x6" ? 8 : 30}
             value={copies}
             onChange={(e) => setCopies(Number(e.target.value))}
             className="w-full accent-[var(--color-accent)]"
@@ -399,7 +470,7 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
             <button
               type="button"
               disabled={isRendering}
-              onClick={() => window.print()}
+              onClick={() => void printSheet()}
               className="px-4 py-2 rounded-[var(--radius-xs)] bg-[var(--color-text-primary)] hover:bg-[var(--color-text-tertiary)] disabled:opacity-50 text-[var(--color-on-accent)] text-[12px] font-bold inline-flex items-center gap-1.5"
             >
               <Printer className="w-4 h-4" aria-hidden="true" />
@@ -408,6 +479,7 @@ export function PassportPhotoWorkspace({ title }: { title: string }) {
           </div>
         </div>
       </div>
+    </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Download,
@@ -28,97 +28,121 @@ export function ImageToolsWorkspace({
   const [threshold, setThreshold] = useState<number>(175);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [outputDims, setOutputDims] = useState<string>("");
+  const [withinTarget, setWithinTarget] = useState(true);
+  const sourceImgRef = useRef<HTMLImageElement | null>(null);
+  const [sourceReady, setSourceReady] = useState(0);
 
-  const processFile = useCallback(
-    async (file: File) => {
-      setIsProcessing(true);
-      setErrorMsg(null);
-      const srcUrl = URL.createObjectURL(file);
-      setPreviewUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return srcUrl;
-      });
+  const processImage = useCallback(() => {
+    const img = sourceImgRef.current;
+    if (!img) return;
+    setIsProcessing(true);
+    try {
+      const clampDim = (n: number) => Math.min(4000, Math.max(10, Math.round(n) || 10));
+      let targetW = mode === "image-resizer" ? clampDim(width) : img.width;
+      let targetH = mode === "image-resizer" ? clampDim(height) : img.height;
 
-      const rootStyles = getComputedStyle(document.documentElement);
-      const paperColor = rootStyles.getPropertyValue("--color-surface-muted").trim() || "white";
-
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          const targetW = mode === "image-resizer" ? Math.max(10, width) : img.width;
-          const targetH = mode === "image-resizer" ? Math.max(10, height) : img.height;
-          canvas.width = targetW;
-          canvas.height = targetH;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
-
-          ctx.fillStyle = paperColor;
-          ctx.fillRect(0, 0, targetW, targetH);
-          ctx.drawImage(img, 0, 0, targetW, targetH);
-
-          if (mode === "signature-cleaner") {
-            const imgData = ctx.getImageData(0, 0, targetW, targetH);
-            const d = imgData.data;
-            for (let i = 0; i < d.length; i += 4) {
-              const avg = (d[i] + d[i + 1] + d[i + 2]) / 3;
-              if (avg > threshold) {
-                d[i] = 255;
-                d[i + 1] = 255;
-                d[i + 2] = 255;
-              } else {
-                d[i] = Math.max(0, d[i] - 30);
-                d[i + 1] = Math.max(0, d[i + 1] - 30);
-                d[i + 2] = Math.max(0, d[i + 2] - 30);
-              }
+      const render = (w: number, h: number) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return null;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        if (mode === "image-resizer") {
+          // Center-crop to the target ratio instead of stretching.
+          const scale = Math.max(w / img.width, h / img.height);
+          const dw = img.width * scale;
+          const dh = img.height * scale;
+          ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        } else {
+          ctx.drawImage(img, 0, 0, w, h);
+        }
+        if (mode === "signature-cleaner") {
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const avg = (d[i] + d[i + 1] + d[i + 2]) / 3;
+            if (avg > threshold) {
+              d[i] = 255;
+              d[i + 1] = 255;
+              d[i + 2] = 255;
+            } else {
+              d[i] = Math.max(0, d[i] - 30);
+              d[i + 1] = Math.max(0, d[i + 1] - 30);
+              d[i + 2] = Math.max(0, d[i + 2] - 30);
             }
-            ctx.putImageData(imgData, 0, 0);
           }
+          ctx.putImageData(imgData, 0, 0);
+        }
+        return canvas;
+      };
 
-          let dataUrl = canvas.toDataURL("image/jpeg", 0.92);
-          if (mode === "image-compressor") {
+      const encode = (canvas: HTMLCanvasElement, q: number) =>
+        new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", q));
+
+      void (async () => {
+        let blob: Blob | null = null;
+        if (mode === "image-compressor") {
+          const maxBytes = targetKb * 1024;
+          // Try quality first; if that cannot reach the target, shrink
+          // dimensions progressively (a full-size photo often cannot fit
+          // in 20 KB at any quality).
+          for (let attempt = 0; attempt < 6 && !blob; attempt++) {
+            const canvas = render(targetW, targetH);
+            if (!canvas) break;
             let low = 0.05;
             let high = 0.95;
+            let best: Blob | null = null;
             for (let step = 0; step < 8; step++) {
               const mid = (low + high) / 2;
-              const candidate = canvas.toDataURL("image/jpeg", mid);
-              const kb = Math.round((candidate.length * 3) / 4 / 1024);
-              if (kb > targetKb) {
-                high = mid;
-              } else {
+              const cand = await encode(canvas, mid);
+              if (!cand) break;
+              if (cand.size > maxBytes) high = mid;
+              else {
                 low = mid;
-                dataUrl = candidate;
+                best = cand;
               }
             }
+            if (best) {
+              blob = best;
+            } else if (targetW > 200 && targetH > 200) {
+              targetW = Math.round(targetW * 0.75);
+              targetH = Math.round(targetH * 0.75);
+            } else {
+              blob = await encode(canvas, 0.05);
+            }
           }
-
-          const finalKb = Math.round((dataUrl.length * 3) / 4 / 1024);
-          setOutputUrl(dataUrl);
-          setOutputSizeKb(finalKb);
-        } catch {
-          setErrorMsg("Unable to process this image. Please try another JPG or PNG.");
-        } finally {
-          setIsProcessing(false);
+        } else {
+          const canvas = render(targetW, targetH);
+          if (canvas) blob = await encode(canvas, 0.92);
         }
-      };
-      img.onerror = () => {
-        setErrorMsg("Invalid image file. Upload a JPG, PNG, or WEBP file.");
+        if (!blob) {
+          setErrorMsg("Unable to process this image. Please try another JPG or PNG.");
+          setIsProcessing(false);
+          return;
+        }
+        setOutputUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return URL.createObjectURL(blob as Blob);
+        });
+        setOutputSizeKb(Math.round(((blob.size / 1024) * 10)) / 10);
+        setOutputDims(`${targetW} × ${targetH} px`);
+        setWithinTarget(mode !== "image-compressor" || blob.size <= targetKb * 1024);
         setIsProcessing(false);
-      };
-      img.src = srcUrl;
-    },
-    [mode, width, height, targetKb, threshold]
-  );
+      })();
+    } catch {
+      setErrorMsg("Unable to process this image. Please try another JPG or PNG.");
+      setIsProcessing(false);
+    }
+  }, [mode, width, height, targetKb, threshold]);
 
   useEffect(() => {
-    if (sourceFile) {
-      void processFile(sourceFile);
-    }
-  }, [sourceFile, processFile]);
+    if (sourceReady > 0) processImage();
+  }, [sourceReady, processImage]);
 
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const acceptFile = (file: File) => {
     const validTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!validTypes.includes(file.type)) {
       setErrorMsg("Unsupported file format. Upload a JPG, PNG, or WEBP image under 15 MB.");
@@ -128,15 +152,40 @@ export function ImageToolsWorkspace({
       setErrorMsg("File exceeds 15 MB. Choose a smaller image.");
       return;
     }
-    setSourceFile(file);
+    setErrorMsg(null);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      sourceImgRef.current = img;
+      setSourceFile(file);
+      setPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setSourceReady((n) => n + 1);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setErrorMsg("Invalid image file. Upload a JPG, PNG, or WEBP file.");
+    };
+    img.src = url;
+  };
+
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) acceptFile(file);
   };
 
   const resetAll = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
+    sourceImgRef.current = null;
     setSourceFile(null);
     setPreviewUrl(null);
     setOutputUrl(null);
     setOutputSizeKb(null);
+    setOutputDims("");
     setErrorMsg(null);
   };
 
@@ -159,7 +208,14 @@ export function ImageToolsWorkspace({
           </div>
         )}
 
-        <div className="bg-[var(--color-surface-subtle)] border-2 border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-lg)] py-12 px-6 text-center space-y-4">
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) acceptFile(f);
+          }}
+          className="bg-[var(--color-surface-subtle)] border-2 border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-lg)] py-12 px-6 text-center space-y-4">
           <span className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-surface-strong)] text-[var(--color-accent)] border border-[var(--color-border-accent)] flex items-center justify-center mx-auto">
             <Scissors className="w-6 h-6" aria-hidden="true" />
           </span>
@@ -168,8 +224,11 @@ export function ImageToolsWorkspace({
               Upload Photo for {title}
             </h2>
             <p className="text-[12px] text-[var(--color-text-secondary)] max-w-md mx-auto">
-              Resize, crop, or compress applicant photos &amp; signatures to exact SSC, PAN, UPSC,
-              and BPSC portal requirements.
+              {mode === "signature-cleaner"
+                ? "Whiten the paper background of a signature scan by threshold. Works best on plain light paper; it is not background removal and output is a JPG."
+                : mode === "image-compressor"
+                ? "Compress a photo to a target KB size. If quality alone cannot reach the target, dimensions are reduced and shown."
+                : "Resize a photo to exact pixels. The image is center-cropped to the target ratio, not stretched."}
             </p>
           </div>
 
@@ -199,6 +258,11 @@ export function ImageToolsWorkspace({
     <div className="grid grid-cols-1 lg:grid-cols-12">
       {/* Left Controls */}
       <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[var(--color-border-default)] bg-[var(--color-surface-muted)] p-4 space-y-4 no-print">
+        {errorMsg && (
+          <div role="alert" className="p-3 rounded-[var(--radius-sm)] bg-[var(--color-error-bg)] border border-[var(--color-error-border)] text-[var(--color-error-text)] text-xs font-semibold">
+            {errorMsg}
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2">
           <span className="text-[12px] font-bold text-[var(--color-text-primary)] truncate">
             {sourceFile.name}
@@ -342,9 +406,10 @@ export function ImageToolsWorkspace({
             <span>{isProcessing ? "Processing..." : "Live Output Preview"}</span>
           </span>
           {outputSizeKb !== null && (
-            <span>
-              {mode === "image-resizer" ? `${width} × ${height} px • ` : ""}
+            <span className={withinTarget ? "" : "text-[var(--color-error-text)] font-bold"}>
+              {outputDims ? `${outputDims} • ` : ""}
               {outputSizeKb} KB
+              {!withinTarget && ` (over ${targetKb} KB target)`}
             </span>
           )}
         </div>

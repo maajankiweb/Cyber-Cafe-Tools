@@ -327,9 +327,20 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
     setCertifications(d.certifications);
   };
 
+  const [photoError, setPhotoError] = useState("");
   const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      setPhotoError("Photo must be a JPG, PNG or WebP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError("Photo is larger than 5 MB — please choose a smaller image.");
+      return;
+    }
+    setPhotoError("");
     const url = URL.createObjectURL(file);
     setPhotoSrc((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -379,38 +390,43 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
     setDegrees((prev) => prev.filter((d) => d.id !== id));
   };
 
+  const [copyError, setCopyError] = useState("");
   const copyPlainText = async () => {
+    const section = (heading: string, body: string) =>
+      body.trim() ? ["", heading, body] : [];
     const text = [
       fullName,
       headline,
-      `${phone} | ${email} | ${location}`,
-      "",
-      "EXECUTIVE SUMMARY",
-      summary,
-      "",
-      "EXPERIENCE",
-      ...roles.map((r) => `${r.title} — ${r.company} (${r.duration})\n${r.bullets}`),
-      "",
-      "EDUCATION",
-      ...degrees.map((d) => `${d.degree} — ${d.institution} (${d.year})`),
-      "",
-      "CORE EXPERTISE",
-      skills,
-      "",
-      "LANGUAGES",
-      languages,
-      "",
-      "CERTIFICATIONS",
-      certifications,
+      [phone, email, location, linkedin].filter((x) => x.trim()).join(" | "),
+      ...section("EXECUTIVE SUMMARY", summary),
+      ...section(
+        "EXPERIENCE",
+        roles.map((r) => `${r.title} — ${r.company} (${r.duration})\n${r.bullets}`).join("\n")
+      ),
+      ...section(
+        "EDUCATION",
+        degrees.map((d) => `${d.degree} — ${d.institution} (${d.year})`).join("\n")
+      ),
+      ...section("CORE EXPERTISE", skills),
+      ...section("LANGUAGES", languages),
+      ...section("CERTIFICATIONS", certifications),
     ].join("\n");
 
     try {
       await navigator.clipboard.writeText(text);
+      setCopyError("");
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // ignore
+      setCopyError("Copy failed — your browser blocked clipboard access.");
     }
+  };
+
+  // Print at 100% (the preview zoom transform would otherwise shrink the sheet)
+  // and let the user pick "Save as PDF" in the print dialog for a PDF file.
+  const printSheet = () => {
+    setZoom(100);
+    setTimeout(() => window.print(), 60);
   };
 
   const theme = ACCENT_THEMES[accent];
@@ -944,10 +960,10 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
                 <div className="font-extrabold text-[var(--color-text-primary)] uppercase">
                   Print &amp; Export
                 </div>
-                <div className="text-[var(--color-text-muted)]">Direct 300 DPI A4 Calibrated</div>
+                <div className="text-[var(--color-text-muted)]">Print, or choose “Save as PDF” in the print dialog</div>
               </div>
               <span className="px-2 py-0.5 rounded-[var(--radius-xs)] bg-[var(--color-surface-strong)] text-[var(--color-accent)] font-bold">
-                300 DPI
+                A4
               </span>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -961,7 +977,7 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={printSheet}
                 className="py-1.5 rounded-[var(--radius-xs)] border border-[var(--color-border-default)] bg-[var(--color-surface-muted)] hover:bg-[var(--color-surface-subtle)] text-[11px] font-bold text-[var(--color-text-primary)] inline-flex items-center justify-center gap-1"
               >
                 <FileText className="w-3 h-3" aria-hidden="true" />
@@ -969,15 +985,20 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={printSheet}
                 className="py-1.5 rounded-[var(--radius-xs)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-[var(--color-on-accent)] text-[11px] font-bold inline-flex items-center justify-center gap-1"
               >
                 <Printer className="w-3 h-3" aria-hidden="true" />
                 Print Sheet
               </button>
             </div>
+            {(photoError || copyError || !fullName.trim()) && (
+              <p role="alert" className="text-[10.5px] font-semibold text-[var(--color-error-text)]">
+                {photoError || copyError || "Full name is empty — add the candidate name before printing."}
+              </p>
+            )}
             <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--color-text-muted)]">
-              <span>Top-Aligned A4</span>
+              <span>Check print preview before printing</span>
               <span className="text-[var(--color-accent)]">100% Private</span>
             </div>
           </div>
@@ -1009,7 +1030,7 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
 
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-[var(--radius-step8)] bg-[var(--color-surface-strong)] border border-[var(--color-border-accent)] text-[var(--color-accent)] text-[11px] font-bold">
-                Strict 1-Page A4
+                A4 Preview
               </span>
               <button
                 type="button"
@@ -1157,9 +1178,9 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
                       Core Expertise
                     </h4>
                     <div className="flex flex-wrap gap-1.5">
-                      {skillTags.map((tag) => (
+                      {skillTags.map((tag, tagIdx) => (
                         <span
-                          key={tag}
+                          key={`${tag}-${tagIdx}`}
                           className="px-2 py-0.5 rounded-[var(--radius-xs)] text-[10px] font-bold"
                           style={{ backgroundColor: theme.pillBg, color: theme.text }}
                         >
@@ -1297,7 +1318,7 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
               )}
 
               <div className="pt-3 border-t border-[var(--color-border-default)] text-center text-[9px] text-[var(--color-text-muted)]">
-                Calibrated 1-Page A4 Standard • Top-Aligned • 100% Print Scale
+                A4 sheet — long resumes flow onto a second printed page; check the print preview
               </div>
             </div>
           </div>
@@ -1306,12 +1327,12 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
           <div className="px-4 py-2.5 border-t border-[var(--color-border-default)] bg-[var(--color-surface-muted)] flex flex-wrap items-center justify-between gap-2 no-print">
             <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
               <span className="w-2 h-2 rounded-full bg-[var(--color-accent)]" />
-              Ready for hardware print or PDF download.
+              Ready to print, or save as PDF from the print dialog.
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={printSheet}
                 className="px-3.5 py-1.5 rounded-[var(--radius-xs)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-[var(--color-on-accent)] text-[11.5px] font-bold inline-flex items-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1319,11 +1340,11 @@ export function BiodataResumeWorkspace({ title }: { title: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={printSheet}
                 className="px-3.5 py-1.5 rounded-[var(--radius-xs)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] text-[var(--color-on-accent)] text-[11.5px] font-bold inline-flex items-center gap-1.5"
               >
                 <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                Download A4 PDF
+                Print / Save as PDF
               </button>
               <button
                 type="button"

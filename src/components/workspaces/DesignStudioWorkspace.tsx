@@ -75,12 +75,12 @@ export function DesignStudioWorkspace({
   const [calYear, setCalYear] = useState(2026);
   const [calHeader, setCalHeader] = useState("Smart Cyber Cafe - 2026");
 
-  const downloadCanvasCard = (drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number, filename: string) => {
+  const downloadCanvasCard = async (drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void | Promise<void>, w: number, h: number, filename: string) => {
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
     const ctx = c.getContext("2d")!;
-    drawFn(ctx, w, h);
+    await drawFn(ctx, w, h);
     c.toBlob((b) => {
       if (!b) return;
       const u = URL.createObjectURL(b);
@@ -176,6 +176,7 @@ export function DesignStudioWorkspace({
               <input type="color" value={idCard.accent} onChange={(e) => setIdCard({ ...idCard, accent: e.target.value })} className="h-9 w-16" />
             </div>
           </div>
+          <div className="space-y-3">
           <div className="w-64 mx-auto border border-[#CBD5E1] rounded-[14px] overflow-hidden shadow-md bg-white text-center">
             <div className="p-3 text-white text-xs font-extrabold" style={{ backgroundColor: idCard.accent }}>{idCard.org}</div>
             <div className="p-4 space-y-2">
@@ -190,6 +191,52 @@ export function DesignStudioWorkspace({
               </div>
             </div>
           </div>
+          <div className="text-center no-print">
+            <button
+              type="button"
+              onClick={() =>
+                downloadCanvasCard(async (ctx, w, h) => {
+                  ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, w, h);
+                  ctx.fillStyle = idCard.accent; ctx.fillRect(0, 0, w, 110);
+                  ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.font = "bold 30px sans-serif";
+                  ctx.fillText(idCard.org, w / 2, 68, w - 60);
+                  const drawText = () => {
+                    ctx.fillStyle = "#0F172A"; ctx.font = "bold 40px sans-serif";
+                    ctx.fillText(idCard.name, w / 2, 560, w - 60);
+                    ctx.fillStyle = "#475569"; ctx.font = "600 28px sans-serif";
+                    ctx.fillText(idCard.dept, w / 2, 610, w - 60);
+                    ctx.fillStyle = "#64748B"; ctx.font = "26px sans-serif";
+                    ctx.fillText(`ID: ${idCard.idNo}  •  Blood: ${idCard.blood}`, w / 2, 690, w - 60);
+                    ctx.fillText(`Valid Thru: ${idCard.valid}`, w / 2, 740, w - 60);
+                  };
+                  if (idCard.photo) {
+                    const img = await new Promise<HTMLImageElement | null>((res) => {
+                      const im = new Image();
+                      im.onload = () => res(im);
+                      im.onerror = () => res(null);
+                      im.src = idCard.photo;
+                    });
+                    if (img) {
+                      const scale = Math.max(240 / img.width, 300 / img.height);
+                      ctx.save(); ctx.beginPath(); ctx.rect(w / 2 - 120, 150, 240, 300); ctx.clip();
+                      ctx.drawImage(img, w / 2 - (img.width * scale) / 2, 150 + (300 - img.height * scale) / 2, img.width * scale, img.height * scale);
+                      ctx.restore();
+                    }
+                    drawText();
+                  } else {
+                    ctx.strokeStyle = "#CBD5E1"; ctx.strokeRect(w / 2 - 120, 150, 240, 300);
+                    ctx.fillStyle = "#94A3B8"; ctx.font = "24px sans-serif";
+                    ctx.fillText("PHOTO", w / 2, 310);
+                    drawText();
+                  }
+                }, 640, 820, "id-card.png")
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
+            >
+              <Download className="w-4 h-4" /> Download PNG
+            </button>
+          </div>
+          </div>
         </div>
       )}
 
@@ -203,6 +250,7 @@ export function DesignStudioWorkspace({
               </div>
             ))}
           </div>
+          <div className="space-y-3">
           <div className="border-4 border-double rounded-[16px] p-8 text-center space-y-3 bg-[#FAF5FF]" style={{ borderColor: inv.accent }}>
             <div className="text-xs font-extrabold tracking-widest" style={{ color: inv.accent }}>{inv.occasion}</div>
             <div className="text-xs text-[#64748B]">{inv.host} cordially invites you to</div>
@@ -210,6 +258,38 @@ export function DesignStudioWorkspace({
             <div className="text-xs font-bold text-[#334155] pt-2">🗓️ {inv.date}</div>
             <div className="text-xs text-[#475569]">📍 {inv.venue}</div>
             <div className="text-xs italic text-[#64748B] pt-3 border-t border-[#E9D5FF]">{inv.note}</div>
+          </div>
+          <div className="flex items-center justify-center gap-3 no-print">
+            <label className="flex items-center gap-2 text-xs font-semibold">Accent
+              <input type="color" value={inv.accent} onChange={(e) => setInv({ ...inv, accent: e.target.value })} className="h-8 w-12" />
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                downloadCanvasCard((ctx, w, h) => {
+                  ctx.fillStyle = "#FAF5FF"; ctx.fillRect(0, 0, w, h);
+                  ctx.strokeStyle = inv.accent; ctx.lineWidth = 6; ctx.strokeRect(24, 24, w - 48, h - 48);
+                  ctx.lineWidth = 2; ctx.strokeRect(40, 40, w - 80, h - 80);
+                  ctx.textAlign = "center";
+                  ctx.fillStyle = inv.accent; ctx.font = "bold 30px sans-serif";
+                  ctx.fillText(inv.occasion, w / 2, 150, w - 160);
+                  ctx.fillStyle = "#64748B"; ctx.font = "26px sans-serif";
+                  ctx.fillText(`${inv.host} cordially invites you to`, w / 2, 220, w - 160);
+                  ctx.fillStyle = "#0F172A"; ctx.font = "bold 54px sans-serif";
+                  ctx.fillText(inv.title, w / 2, 320, w - 140);
+                  ctx.font = "bold 28px sans-serif"; ctx.fillStyle = "#334155";
+                  ctx.fillText(inv.date, w / 2, 430, w - 140);
+                  ctx.font = "26px sans-serif"; ctx.fillStyle = "#475569";
+                  ctx.fillText(inv.venue, w / 2, 490, w - 140);
+                  ctx.font = "italic 24px sans-serif"; ctx.fillStyle = "#64748B";
+                  ctx.fillText(inv.note, w / 2, 600, w - 160);
+                }, 1000, 700, "invitation-card.png")
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
+            >
+              <Download className="w-4 h-4" /> Download PNG
+            </button>
+          </div>
           </div>
         </div>
       )}
@@ -224,6 +304,11 @@ export function DesignStudioWorkspace({
             </select>
             <input type="text" value={poster.headline} onChange={(e) => setPoster({ ...poster, headline: e.target.value })} placeholder="Headline" className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
             <input type="text" value={poster.subhead} onChange={(e) => setPoster({ ...poster, subhead: e.target.value })} placeholder="Subheading" className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
+            <input type="text" value={poster.cta} onChange={(e) => setPoster({ ...poster, cta: e.target.value })} placeholder="Button / CTA text" className="px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
+            <label className="flex items-center gap-2 text-xs font-semibold">Background
+              <input type="color" value={poster.bg1} onChange={(e) => setPoster({ ...poster, bg1: e.target.value })} className="h-8 w-12" />
+              <input type="color" value={poster.bg2} onChange={(e) => setPoster({ ...poster, bg2: e.target.value })} className="h-8 w-12" />
+            </label>
           </div>
           <div
             className={`mx-auto rounded-[16px] p-8 text-white text-center flex flex-col items-center justify-center shadow-lg ${
@@ -247,11 +332,38 @@ export function DesignStudioWorkspace({
                   ctx.fillRect(0, 0, w, h);
                   ctx.fillStyle = "#FFFFFF";
                   ctx.textAlign = "center";
+                  const wrap = (text: string, maxW: number) => {
+                    const words = text.split(/\s+/);
+                    const lines: string[] = [];
+                    let cur = "";
+                    for (const word of words) {
+                      const test = cur ? `${cur} ${word}` : word;
+                      if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = word; }
+                      else cur = test;
+                    }
+                    if (cur) lines.push(cur);
+                    return lines;
+                  };
                   ctx.font = "bold 56px sans-serif";
-                  ctx.fillText(poster.headline, w / 2, h / 2 - 20);
-                  ctx.font = "24px sans-serif";
-                  ctx.fillText(poster.subhead, w / 2, h / 2 + 30);
-                }, 1280, poster.preset === "ig" ? 1280 : 720, "poster-design.png")
+                  const headLines = wrap(poster.headline, w - 120);
+                  let y = h / 2 - (headLines.length - 1) * 34 - 40;
+                  headLines.forEach((line) => { ctx.fillText(line, w / 2, y); y += 68; });
+                  ctx.font = "26px sans-serif";
+                  wrap(poster.subhead, w - 160).forEach((line) => { ctx.fillText(line, w / 2, y + 6); y += 36; });
+                  if (poster.cta.trim()) {
+                    ctx.font = "bold 24px sans-serif";
+                    const ctaW = Math.min(w - 120, ctx.measureText(poster.cta).width + 64);
+                    ctx.fillStyle = "#FFFFFF";
+                    ctx.beginPath();
+                    ctx.roundRect(w / 2 - ctaW / 2, y + 24, ctaW, 52, 26);
+                    ctx.fill();
+                    ctx.fillStyle = "#0F172A";
+                    ctx.fillText(poster.cta, w / 2, y + 58, ctaW - 32);
+                  }
+                },
+                poster.preset === "a4" ? 1240 : 1280,
+                poster.preset === "ig" ? 1280 : poster.preset === "a4" ? 1754 : 720,
+                "poster-design.png")
               }
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
             >
@@ -278,6 +390,28 @@ export function DesignStudioWorkspace({
             <div className="text-2xl font-extrabold tracking-wider" style={{ color: logo.color }}>{logo.brand}</div>
             <div className="text-[11px] font-bold tracking-widest text-[#64748B]">{logo.tagline}</div>
           </div>
+          <div className="text-center no-print">
+            <button
+              type="button"
+              onClick={() =>
+                downloadCanvasCard((ctx, w, h) => {
+                  ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, w, h);
+                  ctx.textAlign = "center";
+                  ctx.fillStyle = logo.color;
+                  ctx.beginPath(); ctx.roundRect(w / 2 - 90, 90, 180, 180, 40); ctx.fill();
+                  ctx.font = "96px sans-serif";
+                  ctx.fillText(logo.symbol, w / 2, 225);
+                  ctx.fillStyle = logo.color; ctx.font = "bold 64px sans-serif";
+                  ctx.fillText(logo.brand, w / 2, 380, w - 80);
+                  ctx.fillStyle = "#64748B"; ctx.font = "bold 28px sans-serif";
+                  ctx.fillText(logo.tagline, w / 2, 440, w - 80);
+                }, 900, 540, "logo.png")
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
+            >
+              <Download className="w-4 h-4" /> Download PNG
+            </button>
+          </div>
         </div>
       )}
 
@@ -294,7 +428,7 @@ export function DesignStudioWorkspace({
                   <option key={m} value={m}>{new Date(2026, m, 1).toLocaleString("en-IN", { month: "long" })}</option>
                 ))}
               </select>
-              <input type="number" value={calYear} onChange={(e) => setCalYear(Number(e.target.value))} className="w-24 px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
+              <input type="number" min={1900} max={2100} value={calYear} onChange={(e) => setCalYear(Math.min(2100, Math.max(1900, Number(e.target.value) || 2026)))} className="w-24 px-3 py-2 rounded-[10px] border border-[#CBD5E1] text-xs" />
             </div>
             <div className="border border-[#0F172A] rounded-[12px] p-5 bg-white">
               <div className="text-center mb-3">
@@ -312,6 +446,40 @@ export function DesignStudioWorkspace({
                   </div>
                 ))}
               </div>
+            </div>
+            <div className="text-center no-print">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCanvasCard((ctx, w, h) => {
+                    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, w, h);
+                    ctx.textAlign = "center";
+                    ctx.fillStyle = "#059669"; ctx.font = "bold 30px sans-serif";
+                    ctx.fillText(calHeader.toUpperCase(), w / 2, 80, w - 100);
+                    ctx.fillStyle = "#0F172A"; ctx.font = "bold 56px sans-serif";
+                    ctx.fillText(`${monthName} ${calYear}`, w / 2, 150);
+                    const cellW = (w - 120) / 7;
+                    const cellH = 105;
+                    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach((d, i) => {
+                      ctx.fillStyle = "#ECFDF5";
+                      ctx.fillRect(60 + i * cellW, 200, cellW - 6, 56);
+                      ctx.fillStyle = "#047857"; ctx.font = "bold 28px sans-serif";
+                      ctx.fillText(d, 60 + i * cellW + cellW / 2, 238);
+                    });
+                    ctx.font = "600 34px sans-serif";
+                    for (let day = 1; day <= daysInMonth; day++) {
+                      const pos = firstDay + day - 1;
+                      const x = 60 + (pos % 7) * cellW + cellW / 2;
+                      const y = 200 + 76 + Math.floor(pos / 7) * cellH + 52;
+                      ctx.fillStyle = pos % 7 === 0 ? "#DC2626" : "#0F172A";
+                      ctx.fillText(String(day), x, y);
+                    }
+                  }, 1240, 1000, `calendar-${monthName.toLowerCase()}-${calYear}.png`)
+                }
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#059669] text-white text-xs font-bold"
+              >
+                <Download className="w-4 h-4" /> Download PNG
+              </button>
             </div>
           </div>
         );

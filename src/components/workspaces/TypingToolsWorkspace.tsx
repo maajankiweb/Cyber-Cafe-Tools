@@ -12,21 +12,61 @@ export type TypingToolMode =
   | "typing-speed-test"
   | "text-compare-diff";
 
-const PHONETIC_MAP: Array<[string, string]> = [
-  ["ksh", "क्ष"], ["gya", "ज्ञ"], ["tra", "त्र"], ["shr", "श्र"],
-  ["aa", "आ"], ["ee", "ई"], ["oo", "ऊ"], ["ai", "ऐ"], ["au", "औ"],
+// Syllable-aware Hinglish -> Devanagari transliteration.
+// Consonant + vowel becomes consonant + matra (e.g. "ki" -> कि);
+// a consonant followed by another consonant gets a halant (e.g. "namaste" -> नमस्ते);
+// a word-final consonant is written without halant (e.g. "bharat" -> भरत).
+// This is an approximation of spoken Hindi, not a dictionary: e.g. "hindi" -> हिन्दी.
+const CONSONANTS: Array<[string, string]> = [
+  ["ksh", "क्ष"], ["gy", "ज्ञ"], ["shr", "श्र"], ["tr", "त्र"],
   ["kh", "ख"], ["gh", "घ"], ["chh", "छ"], ["ch", "च"], ["jh", "झ"],
   ["th", "थ"], ["dh", "ध"], ["ph", "फ"], ["bh", "भ"], ["sh", "श"],
-  ["a", "अ"], ["i", "इ"], ["u", "उ"], ["e", "ए"], ["o", "ओ"],
   ["k", "क"], ["g", "ग"], ["j", "ज"], ["t", "त"], ["d", "द"],
   ["n", "न"], ["p", "प"], ["b", "ब"], ["m", "म"], ["y", "य"],
   ["r", "र"], ["l", "ल"], ["v", "व"], ["w", "व"], ["s", "स"], ["h", "ह"],
+  ["c", "च"], ["q", "क़"], ["z", "ज़"], ["f", "फ़"], ["x", "क्स"],
+];
+// [latin, independent vowel, matra]
+const VOWELS: Array<[string, string, string]> = [
+  ["aa", "आ", "ा"], ["ee", "ई", "ी"], ["ii", "ई", "ी"], ["oo", "ऊ", "ू"], ["uu", "ऊ", "ू"],
+  ["ai", "ऐ", "ै"], ["au", "औ", "ौ"], ["ri", "ऋ", "ृ"],
+  ["a", "अ", ""], ["i", "इ", "ि"], ["u", "उ", "ु"], ["e", "ए", "े"], ["o", "ओ", "ो"],
 ];
 
-function transliteratePhonetic(input: string): string {
-  let out = input;
-  for (const [lat, dev] of PHONETIC_MAP) {
-    out = out.split(lat).join(dev);
+function matchAt<T extends [string, ...unknown[]]>(table: T[], input: string, pos: number): T | null {
+  for (const entry of table) {
+    if (input.startsWith(entry[0], pos)) return entry;
+  }
+  return null;
+}
+
+function transliteratePhonetic(raw: string): string {
+  const input = raw.toLowerCase();
+  let out = "";
+  let i = 0;
+  while (i < input.length) {
+    const cons = matchAt(CONSONANTS, input, i);
+    if (cons) {
+      i += cons[0].length;
+      const vowel = matchAt(VOWELS, input, i);
+      if (vowel) {
+        out += cons[1] + vowel[2];
+        i += vowel[0].length;
+      } else if (i < input.length && matchAt(CONSONANTS, input, i)) {
+        out += cons[1] + "्"; // halant before next consonant
+      } else {
+        out += cons[1]; // word-final consonant
+      }
+      continue;
+    }
+    const vowel = matchAt(VOWELS, input, i);
+    if (vowel) {
+      out += vowel[1];
+      i += vowel[0].length;
+      continue;
+    }
+    out += input[i]; // spaces, digits, punctuation pass through
+    i++;
   }
   return out;
 }
@@ -67,13 +107,14 @@ export function TypingToolsWorkspace({
 
   // Hindi Typing
   const [phoneticInput, setPhoneticInput] = useState("namaste bharat");
-  const [hindiOutput, setHindiOutput] = useState("नमस्ते भरत");
+  const [hindiOutput, setHindiOutput] = useState(() => transliteratePhonetic("namaste bharat"));
 
   // Dictionary filter
   const [dictQuery, setDictQuery] = useState("");
 
   // Find & Replace
   const [findStr, setFindStr] = useState("");
+  const [replaceMsg, setReplaceMsg] = useState("");
   const [replaceStr, setReplaceStr] = useState("");
 
   // Typing Speed Test
@@ -82,30 +123,44 @@ export function TypingToolsWorkspace({
   const [duration, setDuration] = useState(60);
   const [timeLeft, setTimeLeft] = useState(60);
   const [running, setRunning] = useState(false);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
+  const [, setTick] = useState(0);
 
   // Compare Diff
   const [textA, setTextA] = useState("Line 1: Cyber Cafe Tools\nLine 2: Passport Photo\nLine 3: PDF Merger");
   const [textB, setTextB] = useState("Line 1: Cyber Cafe Tools\nLine 2: Passport Photo HD\nLine 3: PDF Merger\nLine 4: QR Generator");
 
   useEffect(() => {
-    if (!running) return;
-    if (timeLeft <= 0) {
-      setRunning(false);
-      return;
-    }
-    const id = setTimeout(() => setTimeLeft((t) => t - 1), 1000);
-    return () => clearTimeout(id);
-  }, [running, timeLeft]);
+    if (!running || startedAt === null) return;
+    const id = setInterval(() => {
+      const left = duration - Math.floor((Date.now() - startedAt) / 1000);
+      setTimeLeft(Math.max(0, left));
+      setTick((t) => t + 1);
+      if (left <= 0) {
+        setRunning(false);
+        setFinishedAt(startedAt + duration * 1000);
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, [running, startedAt, duration]);
 
-  const copyText = (val: string) => {
-    navigator.clipboard.writeText(val);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  const [copyError, setCopyError] = useState("");
+  const copyText = async (val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopyError("");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopyError("Copy failed — your browser blocked clipboard access. Select the text and copy manually (Ctrl+C).");
+    }
   };
 
   return (
     <div className="bg-white border border-[#E2E8F0] rounded-[16px] p-5 sm:p-6 max-w-4xl mx-auto space-y-5">
       <h2 className="text-base font-bold text-[#0F172A]">{title}</h2>
+      {copyError && <div className="p-3 rounded-[10px] bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#DC2626]">{copyError}</div>}
 
       {mode === "hindi-typing-tool" && (
         <div className="space-y-4">
@@ -123,7 +178,7 @@ export function TypingToolsWorkspace({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Hindi Output (Unicode Mangal)</label>
+              <label className="block text-xs font-semibold mb-1">Hindi Output (Unicode, editable)</label>
               <textarea
                 rows={6}
                 value={hindiOutput}
@@ -132,6 +187,7 @@ export function TypingToolsWorkspace({
               />
             </div>
           </div>
+          <p className="text-[11px] text-[#64748B]">Phonetic approximation: type as you speak (e.g. <em>meraa naam raam hai</em> → मेरा नाम राम है (double vowels for long sounds: aa, ee, oo)). Spellings like <em>hindi</em> may come out as हिन्दी instead of हिंदी — check and edit the output before use. Use the letter buttons below to insert characters manually.</p>
           <div className="flex flex-wrap gap-1.5">
             {["अ", "आ", "इ", "ई", "उ", "ऊ", "ए", "ऐ", "ओ", "औ", "क", "ख", "ग", "घ", "च", "ज", "त", "द", "न", "प", "ब", "म", "य", "र", "ल", "व", "स", "ह", "ा", "ि", "ी", "ु", "ू", "े", "ै", "ो", "ौ", "ं", "्", "।"].map((ch) => (
               <button
@@ -157,6 +213,7 @@ export function TypingToolsWorkspace({
 
       {mode === "hindi-english-translator" && (
         <div className="space-y-4">
+          <p className="text-[11px] text-[#64748B]">This is a <strong>phrase helper for common government-form terms</strong>, not a full sentence translator. Search the built-in list below and copy the Hindi wording for your form. For full sentences, use the Hindi Typing tool or a translation service.</p>
           <input
             type="text"
             value={dictQuery}
@@ -182,6 +239,9 @@ export function TypingToolsWorkspace({
               </div>
             ))}
           </div>
+          {PHRASE_DICT.filter((p) => !dictQuery.trim() || p.en.toLowerCase().includes(dictQuery.toLowerCase()) || p.hi.includes(dictQuery)).length === 0 && (
+            <p className="text-xs font-semibold text-[#DC2626]">No matching phrase in the built-in list. Try a shorter search like “certificate” or “name”.</p>
+          )}
         </div>
       )}
 
@@ -202,7 +262,15 @@ export function TypingToolsWorkspace({
               ],
               [
                 "snake_case",
-                () => setText(text.trim().toLowerCase().replace(/\s+/g, "_")),
+                () => setText(text.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "")),
+              ],
+              [
+                "kebab-case",
+                () => setText(text.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")),
+              ],
+              [
+                "camelCase",
+                () => setText(text.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase())),
               ],
             ].map(([label, fn]: any) => (
               <button key={label} type="button" onClick={fn} className="px-3.5 py-2 rounded-[10px] border border-[#CBD5E1] hover:border-[#059669] text-xs font-bold">
@@ -213,6 +281,7 @@ export function TypingToolsWorkspace({
               <Copy className="w-3.5 h-3.5" /> {copied ? "Copied!" : "Copy"}
             </button>
           </div>
+          <p className="text-[11px] text-[#64748B]">{text.length} characters • {text.trim() ? text.trim().split(/\s+/).length : 0} words. snake_case / kebab-case / camelCase keep English letters and numbers only.</p>
         </div>
       )}
 
@@ -224,26 +293,39 @@ export function TypingToolsWorkspace({
             <button type="button" onClick={() => setText(Array.from(new Set(text.split("\n"))).join("\n"))} className="px-3 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs font-bold">Remove Duplicate Lines</button>
             <button type="button" onClick={() => setText(text.split("\n").sort((a, b) => a.localeCompare(b)).join("\n"))} className="px-3 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs font-bold">Sort A → Z</button>
             <button type="button" onClick={() => setText(text.split("\n").sort((a, b) => b.localeCompare(a)).join("\n"))} className="px-3 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs font-bold">Sort Z → A</button>
-            <button type="button" onClick={() => setText(text.split("").reverse().join(""))} className="px-3 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs font-bold">Reverse Text</button>
+            <button type="button" onClick={() => {
+              const seg = typeof Intl !== "undefined" && "Segmenter" in Intl
+                ? Array.from(new (Intl as any).Segmenter(undefined, { granularity: "grapheme" }).segment(text), (x: any) => x.segment)
+                : Array.from(text);
+              setText(seg.reverse().join(""));
+            }} className="px-3 py-1.5 rounded-[8px] border border-[#CBD5E1] text-xs font-bold">Reverse Text</button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input type="text" value={findStr} onChange={(e) => setFindStr(e.target.value)} placeholder="Find..." className="px-3 py-1.5 rounded border border-[#CBD5E1] text-xs" />
             <input type="text" value={replaceStr} onChange={(e) => setReplaceStr(e.target.value)} placeholder="Replace with..." className="px-3 py-1.5 rounded border border-[#CBD5E1] text-xs" />
-            <button type="button" onClick={() => findStr && setText(text.split(findStr).join(replaceStr))} className="px-4 py-1.5 rounded-[8px] bg-[#059669] text-white text-xs font-bold">Replace All</button>
+            <button type="button" onClick={() => {
+              if (!findStr) { setReplaceMsg("Type something in Find first."); return; }
+              const count = text.split(findStr).length - 1;
+              setText(text.split(findStr).join(replaceStr));
+              setReplaceMsg(count ? `Replaced ${count} occurrence${count === 1 ? "" : "s"}.` : "Not found — nothing replaced.");
+            }} className="px-4 py-1.5 rounded-[8px] bg-[#059669] text-white text-xs font-bold">Replace All</button>
+            {replaceMsg && <span className="text-xs font-semibold text-[#047857]">{replaceMsg}</span>}
           </div>
         </div>
       )}
 
       {mode === "typing-speed-test" && (() => {
         const target = TYPING_PASSAGES[passageIdx];
-        const elapsedSec = Math.max(1, duration - timeLeft);
-        const wordsTyped = typed.trim() ? typed.trim().split(/\s+/).length : 0;
-        const wpm = Math.round((wordsTyped / elapsedSec) * 60);
+        const elapsedSec = startedAt === null ? 0 : Math.max(0, ((finishedAt ?? Date.now()) - startedAt) / 1000);
         let correct = 0;
         for (let i = 0; i < typed.length; i++) {
           if (typed[i] === target[i]) correct++;
         }
+        // Standard typing-test math: 1 word = 5 characters.
+        const grossWpm = elapsedSec >= 3 ? Math.round(typed.length / 5 / (elapsedSec / 60)) : 0;
+        const netWpm = elapsedSec >= 3 ? Math.round(correct / 5 / (elapsedSec / 60)) : 0;
         const acc = typed.length ? Math.round((correct / typed.length) * 100) : 100;
+        const finished = finishedAt !== null;
         return (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -257,6 +339,8 @@ export function TypingToolsWorkspace({
                       setTimeLeft(sec);
                       setTyped("");
                       setRunning(false);
+                      setStartedAt(null);
+                      setFinishedAt(null);
                     }}
                     className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
                       duration === sec ? "bg-[#059669] text-white border-[#059669]" : "bg-white border-[#CBD5E1]"
@@ -268,7 +352,7 @@ export function TypingToolsWorkspace({
               </div>
               <div className="flex items-center gap-3 text-xs font-bold">
                 <span className="px-3 py-1 rounded bg-[#ECFDF5] text-[#047857]">Time: {timeLeft}s</span>
-                <span className="px-3 py-1 rounded bg-[#EFF6FF] text-[#1D4ED8]">WPM: {wpm}</span>
+                <span className="px-3 py-1 rounded bg-[#EFF6FF] text-[#1D4ED8]">Net WPM: {netWpm} (Gross {grossWpm})</span>
                 <span className="px-3 py-1 rounded bg-[#FFFBEB] text-[#B45309]">Accuracy: {acc}%</span>
               </div>
             </div>
@@ -277,11 +361,21 @@ export function TypingToolsWorkspace({
             </div>
             <textarea
               rows={5}
-              disabled={timeLeft <= 0}
+              disabled={finished}
               value={typed}
+              onPaste={(e) => e.preventDefault()}
               onChange={(e) => {
-                if (!running && timeLeft > 0) setRunning(true);
-                setTyped(e.target.value);
+                if (finished) return;
+                if (startedAt === null) {
+                  setStartedAt(Date.now());
+                  setRunning(true);
+                }
+                const val = e.target.value.slice(0, target.length);
+                setTyped(val);
+                if (val.length >= target.length) {
+                  setRunning(false);
+                  setFinishedAt(Date.now());
+                }
               }}
               placeholder="Start typing the passage above to begin timer..."
               className="w-full p-3.5 rounded-[12px] border border-[#CBD5E1] text-sm"
@@ -292,12 +386,15 @@ export function TypingToolsWorkspace({
                 setTyped("");
                 setTimeLeft(duration);
                 setRunning(false);
+                setStartedAt(null);
+                setFinishedAt(null);
                 setPassageIdx((i) => (i + 1) % TYPING_PASSAGES.length);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#0F172A] text-white text-xs font-bold"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Reset / Next Passage
             </button>
+            <p className="text-[11px] text-[#64748B]">{finished ? `Test finished in ${elapsedSec.toFixed(0)}s — Net WPM ${netWpm}, Gross WPM ${grossWpm}, Accuracy ${acc}%. ` : ""}WPM uses the standard 5 characters = 1 word; net WPM counts only correctly typed characters. Pasting is disabled.</p>
           </div>
         );
       })()}
@@ -305,26 +402,50 @@ export function TypingToolsWorkspace({
       {mode === "text-compare-diff" && (() => {
         const linesA = textA.split("\n");
         const linesB = textB.split("\n");
-        const maxLen = Math.max(linesA.length, linesB.length);
+        const tooBig = linesA.length > 400 || linesB.length > 400;
+        type Row = { kind: "same" | "del" | "add"; a: string; b: string };
+        const rows: Row[] = [];
+        if (!tooBig) {
+          // LCS-based line diff so inserted/removed lines don't mark everything below as changed.
+          const m = linesA.length, n = linesB.length;
+          const dp: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+          for (let i = m - 1; i >= 0; i--)
+            for (let j = n - 1; j >= 0; j--)
+              dp[i][j] = linesA[i] === linesB[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+          let i = 0, j = 0;
+          while (i < m && j < n) {
+            if (linesA[i] === linesB[j]) { rows.push({ kind: "same", a: linesA[i], b: linesB[j] }); i++; j++; }
+            else if (dp[i + 1][j] >= dp[i][j + 1]) { rows.push({ kind: "del", a: linesA[i], b: "" }); i++; }
+            else { rows.push({ kind: "add", a: "", b: linesB[j] }); j++; }
+          }
+          while (i < m) rows.push({ kind: "del", a: linesA[i++], b: "" });
+          while (j < n) rows.push({ kind: "add", a: "", b: linesB[j++] });
+        }
+        const added = rows.filter((r) => r.kind === "add").length;
+        const removed = rows.filter((r) => r.kind === "del").length;
         return (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <textarea rows={6} value={textA} onChange={(e) => setTextA(e.target.value)} className="p-3 rounded-[10px] border border-[#CBD5E1] text-xs font-mono" />
-              <textarea rows={6} value={textB} onChange={(e) => setTextB(e.target.value)} className="p-3 rounded-[10px] border border-[#CBD5E1] text-xs font-mono" />
+              <div><label className="block text-xs font-semibold mb-1">Original Text</label>
+              <textarea rows={6} value={textA} onChange={(e) => setTextA(e.target.value)} className="w-full p-3 rounded-[10px] border border-[#CBD5E1] text-xs font-mono" /></div>
+              <div><label className="block text-xs font-semibold mb-1">Changed Text</label>
+              <textarea rows={6} value={textB} onChange={(e) => setTextB(e.target.value)} className="w-full p-3 rounded-[10px] border border-[#CBD5E1] text-xs font-mono" /></div>
             </div>
-            <div className="border border-[#E2E8F0] rounded-[12px] overflow-hidden text-xs font-mono">
-              {Array.from({ length: maxLen }).map((_, i) => {
-                const a = linesA[i] ?? "";
-                const b = linesB[i] ?? "";
-                const same = a === b;
-                return (
-                  <div key={i} className={`grid grid-cols-2 border-b border-[#F1F5F9] ${same ? "bg-white" : "bg-[#FEF2F2]"}`}>
-                    <div className="p-2 border-r border-[#E2E8F0]">{a || "—"}</div>
-                    <div className="p-2">{b || "—"}</div>
-                  </div>
-                );
-              })}
-            </div>
+            {tooBig ? (
+              <p className="text-xs font-semibold text-[#DC2626]">Too many lines to compare in the browser (limit 400 lines each). Split the text into smaller parts.</p>
+            ) : (
+              <>
+                <p className="text-xs font-bold text-[#475569]">{added === 0 && removed === 0 ? "Both texts are identical line by line." : `${added} line(s) added, ${removed} line(s) removed/changed.`}</p>
+                <div className="border border-[#E2E8F0] rounded-[12px] overflow-hidden text-xs font-mono">
+                  {rows.map((r, idx) => (
+                    <div key={idx} className={`grid grid-cols-2 border-b border-[#F1F5F9] ${r.kind === "same" ? "bg-white" : r.kind === "add" ? "bg-[#ECFDF5]" : "bg-[#FEF2F2]"}`}>
+                      <div className="p-2 border-r border-[#E2E8F0] whitespace-pre-wrap break-all">{r.kind === "del" ? "- " : ""}{r.a || "—"}</div>
+                      <div className="p-2 whitespace-pre-wrap break-all">{r.kind === "add" ? "+ " : ""}{r.b || "—"}</div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         );
       })()}

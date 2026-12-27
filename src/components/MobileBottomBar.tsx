@@ -1,15 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Home, LayoutGrid, Search, QrCode, Phone } from "lucide-react";
 
 export function MobileBottomBar() {
   const pathname = usePathname();
+  const router = useRouter();
 
   const openSearchModal = () => {
     const btn = document.getElementById("search-modal-open-btn");
-    if (btn) btn.click();
+    if (btn) {
+      btn.click();
+    } else {
+      // Pages without the Navbar search button: fall back to the tools catalog.
+      router.push("/tools");
+    }
   };
 
   return (
