@@ -13,6 +13,8 @@ import { getToolBySlug, type ToolItem } from "@/data/tools";
 import { TOOL_PAGE_CUSTOM_CONTENT } from "@/data/toolPageContent";
 import { ToolIcon } from "./ToolIcon";
 import { ToolFaqAccordion, type ToolFaqItem } from "./ToolFaqAccordion";
+import { ToolVisitTracker } from "./ToolVisitTracker";
+import { AdSlot } from "./AdSlot";
 
 interface ToolPageShellProps {
   tool: ToolItem;
@@ -183,7 +185,8 @@ export function ToolPageShell({
           </div>
         </div>
 
-        <div className="flex justify-end max-w-[1250px] mx-auto pt-1">
+        <div className="flex justify-end items-center gap-2 max-w-[1250px] mx-auto pt-1">
+          <ToolVisitTracker slug={tool.slug} />
           <a
             href="#how-to-use"
             className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-[var(--radius-step8)] bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)] active:scale-[0.98] text-[var(--color-on-accent)] text-[11.5px] font-bold shadow-[var(--shadow-2)] transition-all duration-[var(--motion-fast)]"
@@ -232,6 +235,8 @@ export function ToolPageShell({
 
         <div className={isFlushWorkspace ? "" : "p-4 sm:p-6"}>{children}</div>
       </section>
+
+      <AdSlot slotId={`tool-${tool.slug}`} label="Sponsored / Shop Supplies" />
 
       {/* 3. About Tool Section */}
       <section className="space-y-5 no-print" aria-labelledby="about-tool-heading">

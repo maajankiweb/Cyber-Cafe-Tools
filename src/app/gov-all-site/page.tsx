@@ -4,6 +4,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingButtons } from "@/components/FloatingButtons";
 import { GovAllSiteDirectory } from "@/components/GovAllSiteDirectory";
+import { AdSlot } from "@/components/AdSlot";
 import { GOV_CATEGORIES, GOV_WEBSITES } from "@/data/govWebsites";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://cybercafetools.in";
@@ -157,6 +158,8 @@ export default function GovAllSitePage() {
       <Navbar />
       <main className="flex-1 max-w-[1250px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-10">
         <GovAllSiteDirectory />
+
+        <AdSlot slotId="gov-directory-banner" label="Sponsored / Shop Partner" />
 
         {/* Semantic SEO Summary & FAQ Section */}
         <section

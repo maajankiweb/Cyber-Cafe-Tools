@@ -28,6 +28,10 @@ import { PORTAL_SHORTCUTS, PORTAL_TABS, type PortalShortcut } from "@/data/porta
 import { FAQ_ITEMS } from "@/data/faqs";
 import { ToolIcon } from "./ToolIcon";
 import { PortalIcon } from "./PortalIcon";
+import { PinnedRecentBar } from "./PinnedRecentBar";
+import { ExamDeadlinesBoard } from "./ExamDeadlinesBoard";
+import { AdSlot } from "./AdSlot";
+import { usePreferences } from "@/lib/preferences";
 
 const TAB_ICONS: Record<string, string> = {
   all: "🌐",
@@ -93,6 +97,7 @@ const BIHAR_QUICK_WEBSITES = [
 ];
 
 export function HomeClient() {
+  const { t } = usePreferences();
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<(typeof PORTAL_TABS)[number]["id"]>("all");
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
@@ -168,17 +173,15 @@ export function HomeClient() {
         <div className="hero-emerald-gradient rounded-[22px] px-5 sm:px-8 py-10 sm:py-12 text-center text-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.12)]">
           <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[11.5px] font-semibold mb-3.5">
             <Zap className="w-3.5 h-3.5 text-[#A2F1E6]" aria-hidden="true" />
-            <span>Trusted Online Tools for Cyber Cafés, Print Shops &amp; CSC Centers</span>
+            <span>{t.heroBadge}</span>
           </div>
 
           <h1 className="text-[28px] sm:text-[40px] lg:text-[44px] font-extrabold tracking-tight leading-[1.15]">
-            Smart Print &amp; Cyber Cafe Tools
+            {t.heroTitle}
           </h1>
 
           <p className="mt-3 max-w-[680px] mx-auto text-[14px] sm:text-[15.5px] text-white/95 leading-relaxed">
-            Create passport-size photos, crop Aadhaar cards, design ID cards, prepare print-ready
-            photo sheets, and manage everyday document tasks with easy-to-use online tools. Fast,
-            simple, and designed for cyber cafes and printing shops.
+            {t.heroSubtitle}
           </p>
 
           {/* Search Bar + Live Autocomplete */}
@@ -310,6 +313,12 @@ export function HomeClient() {
           </div>
         </div>
       </section>
+
+      <PinnedRecentBar />
+      <ExamDeadlinesBoard />
+      <div className="max-w-[1250px] mx-auto px-4 sm:px-6 pb-2">
+        <AdSlot slotId="home-mid-banner" label="Sponsored / Shop Partner" />
+      </div>
 
       {/* 4 Tool Category Grids */}
       <section className="max-w-[1250px] mx-auto px-4 sm:px-6 py-4 space-y-8">

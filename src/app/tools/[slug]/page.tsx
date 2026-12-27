@@ -37,6 +37,9 @@ import { QrBarcodeWorkspace, type QrBarcodeMode } from "@/components/workspaces/
 import { DesignStudioWorkspace, type DesignStudioMode } from "@/components/workspaces/DesignStudioWorkspace";
 import { DevWebToolsWorkspace, type DevWebToolMode } from "@/components/workspaces/DevWebToolsWorkspace";
 import { CafeOpsTimeUtilityWorkspace, type CafeOpsTimeUtilityMode } from "@/components/workspaces/CafeOpsTimeUtilityWorkspace";
+import { CustomerFileDropWorkspace } from "@/components/workspaces/CustomerFileDropWorkspace";
+import { DailyClosingReportWorkspace } from "@/components/workspaces/DailyClosingReportWorkspace";
+import { BulkPassportPhotoWorkspace } from "@/components/workspaces/BulkPassportPhotoWorkspace";
 import { SmartIdScannerPage } from "@/components/SmartIdScannerPage";
 
 const PDF_EXTENDED_MODES = new Set<string>([
@@ -235,6 +238,9 @@ export default async function ToolWorkspacePage({
           {CAFE_OPS_TIME_UTILITY_MODES.has(tool.interactiveType) && (
             <CafeOpsTimeUtilityWorkspace mode={tool.interactiveType as CafeOpsTimeUtilityMode} title={tool.title} />
           )}
+          {tool.interactiveType === "customer-file-drop" && <CustomerFileDropWorkspace />}
+          {tool.interactiveType === "daily-closing-report" && <DailyClosingReportWorkspace />}
+          {tool.interactiveType === "bulk-passport-photo" && <BulkPassportPhotoWorkspace />}
           {tool.interactiveType === "generic" && (
             <ImageToolsWorkspace mode="image-compressor" title={tool.title} />
           )}

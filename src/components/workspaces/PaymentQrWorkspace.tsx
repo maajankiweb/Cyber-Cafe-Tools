@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import QRCode from "qrcode";
 import { jsPDF } from "jspdf";
+import { useShopProfile } from "@/lib/shopProfile";
 
 type TemplateId = "standee" | "glass" | "csc" | "sticker" | "minimal" | "two-a4";
 type PreviewTab = "standee" | "two-a4" | "raw";
@@ -119,6 +120,14 @@ export function PaymentQrWorkspace() {
   const [subtitleText, setSubtitleText] = useState("Scan & Pay with Any UPI App");
   const [vleId, setVleId] = useState("VLE ID: CSC-98234");
   const [shopContact, setShopContact] = useState("+91 98765 43210");
+  const { profile, loaded: profileLoaded } = useShopProfile();
+
+  useEffect(() => {
+    if (!profileLoaded) return;
+    if (profile.upiId) setVpa(profile.upiId);
+    if (profile.shopName) setPayeeName(profile.shopName);
+    if (profile.phone) setShopContact(profile.phone);
+  }, [profileLoaded, profile.upiId, profile.shopName, profile.phone]);
   const [showVerifiedTag, setShowVerifiedTag] = useState(true);
   const [showAppsStrip, setShowAppsStrip] = useState(true);
   const [showThankYouFooter, setShowThankYouFooter] = useState(true);

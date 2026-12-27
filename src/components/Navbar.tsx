@@ -12,8 +12,14 @@ import {
   ArrowRight,
   Lock,
   Zap,
+  Store,
+  Languages,
+  ExternalLink,
 } from "lucide-react";
 import { ALL_TOOLS } from "@/data/tools";
+import { GOV_WEBSITES } from "@/data/govWebsites";
+import { usePreferences } from "@/lib/preferences";
+import { ShopProfileModal } from "./ShopProfileModal";
 import { ToolIcon } from "./ToolIcon";
 
 const MEGA_MENU_SLUGS = [
@@ -36,9 +42,11 @@ const MEGA_MENU_SLUGS = [
 
 export function Navbar() {
   const pathname = usePathname();
+  const { t, toggleLang } = usePreferences();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [shopModalOpen, setShopModalOpen] = useState(false);
   const [modalQuery, setModalQuery] = useState("");
 
   const isHomeActive = pathname === "/";
@@ -64,11 +72,19 @@ export function Navbar() {
   }, []);
 
   const filteredTools = ALL_TOOLS.filter(
-    (t) =>
+    (tItem) =>
       !modalQuery.trim() ||
-      t.title.toLowerCase().includes(modalQuery.toLowerCase()) ||
-      t.description.toLowerCase().includes(modalQuery.toLowerCase())
-  ).slice(0, 8);
+      tItem.title.toLowerCase().includes(modalQuery.toLowerCase()) ||
+      tItem.description.toLowerCase().includes(modalQuery.toLowerCase())
+  ).slice(0, 7);
+
+  const filteredPortals = modalQuery.trim()
+    ? GOV_WEBSITES.filter(
+        (g) =>
+          g.name.toLowerCase().includes(modalQuery.toLowerCase()) ||
+          g.description.toLowerCase().includes(modalQuery.toLowerCase())
+      ).slice(0, 4)
+    : [];
 
   return (
     <>
@@ -207,7 +223,17 @@ export function Navbar() {
                   : "hover:bg-[#ECFDF5] hover:text-[#059669]"
               }`}
             >
-              Gov All Site
+              {t.navGovSites}
+            </Link>
+            <Link
+              href="/tools/customer-file-drop"
+              className={`whitespace-nowrap transition-colors ${
+                pathname === "/tools/customer-file-drop"
+                  ? "text-[#047857] font-semibold"
+                  : "hover:text-[#047857]"
+              }`}
+            >
+              {t.navFileDrop}
             </Link>
             <Link
               href="/payment-qr"
@@ -217,7 +243,7 @@ export function Navbar() {
                   : "hover:text-[#047857]"
               }`}
             >
-              Payment QR
+              {t.navPaymentQr}
             </Link>
             <Link
               href="/about"
@@ -227,12 +253,32 @@ export function Navbar() {
                   : "hover:text-[#047857]"
               }`}
             >
-              About Us
+              {t.navAbout}
             </Link>
           </nav>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLang}
+              title="Toggle English / Hindi"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 h-9 rounded-full border border-[#E1E9E6] text-[11px] font-bold text-[#3E4947] hover:text-[#047857] hover:border-[#059669] hover:bg-[#ECFDF5] transition-colors"
+            >
+              <Languages className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.langToggle}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShopModalOpen(true)}
+              title="Shop Profile & Data Backup"
+              aria-label="Open Shop Profile and Data Backup"
+              className="w-9 h-9 rounded-full border border-[#E1E9E6] text-[#3E4947] hover:text-[#047857] hover:border-[#059669] hover:bg-[#ECFDF5] flex items-center justify-center transition-colors"
+            >
+              <Store className="w-4 h-4" aria-hidden="true" />
+            </button>
+
             <button
               id="search-modal-open-btn"
               type="button"
@@ -342,43 +388,68 @@ export function Navbar() {
               </button>
             </div>
 
-            <div className="max-h-80 overflow-y-auto divide-y divide-[#F1F5F9]">
-              {filteredTools.length === 0 ? (
+            <div className="max-h-96 overflow-y-auto divide-y divide-[#F1F5F9]">
+              {filteredTools.length === 0 && filteredPortals.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#64748B]">
-                  No tools found matching &ldquo;{modalQuery}&rdquo;.
+                  No tools or portals found matching &ldquo;{modalQuery}&rdquo;.
                 </div>
               ) : (
-                filteredTools.map((tool) => (
-                  <Link
-                    key={tool.slug}
-                    href={`/tools/${tool.slug}`}
-                    onClick={() => setSearchModalOpen(false)}
-                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#FAFBFD] transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: tool.iconBg, color: tool.iconColor }}
-                      >
-                        <ToolIcon name={tool.iconName} className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#0F172A] truncate">
-                          {tool.title}
-                        </div>
-                        <div className="text-[11px] text-[#64748B] truncate">
-                          {tool.description}
+                <>
+                  {filteredTools.map((tool) => (
+                    <Link
+                      key={tool.slug}
+                      href={`/tools/${tool.slug}`}
+                      onClick={() => setSearchModalOpen(false)}
+                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#FAFBFD] transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: tool.iconBg, color: tool.iconColor }}
+                        >
+                          <ToolIcon name={tool.iconName} className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A] truncate">
+                            {tool.title}
+                          </div>
+                          <div className="text-[11px] text-[#64748B] truncate">
+                            {tool.description}
+                          </div>
                         </div>
                       </div>
+                      <ArrowRight className="w-4 h-4 text-[#64748B] shrink-0" />
+                    </Link>
+                  ))}
+                  {filteredPortals.length > 0 && (
+                    <div className="bg-[#FAFBFD] px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-[#047857]">
+                      Government Portals
                     </div>
-                    <ArrowRight className="w-4 h-4 text-[#64748B] shrink-0" />
-                  </Link>
-                ))
+                  )}
+                  {filteredPortals.map((g) => (
+                    <a
+                      key={g.id}
+                      href={g.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setSearchModalOpen(false)}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#ECFDF5]/60 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#0F172A] truncate">{g.name}</div>
+                        <div className="text-[11px] text-[#64748B] truncate">{g.description}</div>
+                      </div>
+                      <ExternalLink className="w-3.5 h-3.5 text-[#047857] shrink-0" />
+                    </a>
+                  ))}
+                </>
               )}
             </div>
           </div>
         </div>
       )}
+
+      <ShopProfileModal open={shopModalOpen} onClose={() => setShopModalOpen(false)} />
     </>
   );
 }

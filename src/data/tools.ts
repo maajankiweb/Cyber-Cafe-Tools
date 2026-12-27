@@ -44,6 +44,9 @@ export interface ToolItem {
     | "age-calculator"
     | "hindi-converter"
     | "rate-card"
+    | "customer-file-drop"
+    | "daily-closing-report"
+    | "bulk-passport-photo"
     | "generic"
     | PdfExtendedMode
     | ImageExtendedMode
@@ -69,6 +72,39 @@ const BASE_TOOL_CATEGORIES: ToolCategory[] = [
     title: "Essential & Quick Services",
     badgeText: "10 Tools",
     tools: [
+      {
+        slug: "customer-file-drop",
+        title: "Customer File Drop (QR)",
+        description: "Scan QR on phone to send customer photos & PDFs directly to your counter PC.",
+        categoryId: "essential",
+        iconName: "QrCode",
+        iconBg: "#ECFDF5",
+        iconColor: "#047857",
+        badge: "NEW",
+        interactiveType: "customer-file-drop",
+      },
+      {
+        slug: "daily-closing-report",
+        title: "Daily Closing Report (Galla Hisab)",
+        description: "Track daily Cash, UPI, prints, udhari & expenses with WhatsApp & PDF export.",
+        categoryId: "essential",
+        iconName: "Receipt",
+        iconBg: "#FFFBEB",
+        iconColor: "#B45309",
+        badge: "NEW",
+        interactiveType: "daily-closing-report",
+      },
+      {
+        slug: "bulk-passport-photo",
+        title: "Bulk Passport Photo Sheet",
+        description: "Combine 1–12 different customers' photos onto one 4×6 or A4 sheet to save paper.",
+        categoryId: "essential",
+        iconName: "LayoutGrid",
+        iconBg: "#EFF6FF",
+        iconColor: "#1D4ED8",
+        badge: "NEW",
+        interactiveType: "bulk-passport-photo",
+      },
       {
         slug: "smart-id-card-scanner",
         title: "Smart ID Card Scanner",
@@ -494,26 +530,6 @@ const BASE_TOOL_CATEGORIES: ToolCategory[] = [
         interactiveType: "jpg-to-pdf",
       },
       {
-        slug: "png-to-pdf",
-        title: "PNG to PDF Converter",
-        description: "Combine PNG images into print-ready PDF documents with clean white flattening.",
-        categoryId: "pdf-tools",
-        iconName: "FileText",
-        iconBg: "#ECFDF5",
-        iconColor: "#047857",
-        interactiveType: "jpg-to-pdf",
-      },
-      {
-        slug: "pdf-to-jpg",
-        title: "PDF to JPG Converter",
-        description: "Extract PDF pages into 150 DPI or 300 DPI JPG images with page range selection.",
-        categoryId: "pdf-tools",
-        iconName: "FileImage",
-        iconBg: "#FFFBEB",
-        iconColor: "#D97706",
-        interactiveType: "pdf-split-rotate",
-      },
-      {
         slug: "document-scanner-pdf",
         title: "Document Scanner & PDF",
         description: "Online scanner with Magic Color, Xerox B&W, and multi-page 300 DPI PDF export.",
@@ -522,26 +538,6 @@ const BASE_TOOL_CATEGORIES: ToolCategory[] = [
         iconBg: "#ECFDF5",
         iconColor: "#059669",
         interactiveType: "jpg-to-pdf",
-      },
-      {
-        slug: "jpg-to-png",
-        title: "JPG to PNG Converter",
-        description: "Convert JPG images to lossless 24-bit RGBA PNG directly in your browser.",
-        categoryId: "pdf-tools",
-        iconName: "Image",
-        iconBg: "#EDE9FE",
-        iconColor: "#6D28D9",
-        interactiveType: "image-resizer",
-      },
-      {
-        slug: "png-to-jpg",
-        title: "PNG to JPG Converter",
-        description: "Convert transparent PNGs to JPG with clean white or custom background fill.",
-        categoryId: "pdf-tools",
-        iconName: "Image",
-        iconBg: "#FEF2F2",
-        iconColor: "#DC2626",
-        interactiveType: "image-resizer",
       },
       {
         slug: "upi-qr-code-generator",
@@ -701,6 +697,33 @@ const BASE_HOME_TOOL_SECTIONS: HomeToolSection[] = [
     rightText: "Daily shop printing tasks",
     cols: 6,
     tools: [
+      {
+        slug: "customer-file-drop",
+        title: "Customer File Drop",
+        description: "Receive phone photos/PDFs via QR",
+        iconName: "QrCode",
+        iconBg: "#CCFBF1",
+        iconColor: "#0F766E",
+        badge: "NEW",
+      },
+      {
+        slug: "daily-closing-report",
+        title: "Galla Hisab Report",
+        description: "Daily cash, UPI & udhari closing",
+        iconName: "Receipt",
+        iconBg: "#FEF3C7",
+        iconColor: "#B45309",
+        badge: "NEW",
+      },
+      {
+        slug: "bulk-passport-photo",
+        title: "Bulk Passport Sheet",
+        description: "Multi-customer photos on 1 sheet",
+        iconName: "LayoutGrid",
+        iconBg: "#E0F2FE",
+        iconColor: "#0369A1",
+        badge: "NEW",
+      },
       {
         slug: "smart-id-card-scanner",
         title: "AI Document Crop",
@@ -1093,7 +1116,12 @@ export const HOME_TOOL_SECTIONS: HomeToolSection[] = [
   ...EXTENDED_HOME_SECTIONS,
 ];
 
-export const ALL_TOOLS: ToolItem[] = TOOL_CATEGORIES.flatMap((c) => c.tools);
+const seenToolSlugs = new Set<string>();
+export const ALL_TOOLS: ToolItem[] = TOOL_CATEGORIES.flatMap((c) => c.tools).filter((tool) => {
+  if (seenToolSlugs.has(tool.slug)) return false;
+  seenToolSlugs.add(tool.slug);
+  return true;
+});
 
 export function getToolBySlug(slug: string): ToolItem | undefined {
   return ALL_TOOLS.find((t) => t.slug === slug);
